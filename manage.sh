@@ -14,10 +14,10 @@
 # ---------------------------------------------------------------------------
 # Customizable settings / تنظیمات قابل شخصی‌سازی
 # ---------------------------------------------------------------------------
-REPO_URL="https://github.com/mehdirafatpanah/Shopvpn.git"
+REPO_URL="https://github.com/Sad0asc0Sh/Shopvpn.git"
 INSTALL_DIR="$HOME/v2ray_bot"
 SERVICE_NAME="v2raybot"
-GITHUB_OWNER="mehdirafatpanah"
+GITHUB_OWNER="Sad0asc0Sh"
 GITHUB_REPO="Shopvpn"
 GITHUB_BRANCH="main"
 export GIT_TERMINAL_PROMPT=0

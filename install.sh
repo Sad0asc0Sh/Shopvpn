@@ -105,7 +105,7 @@ run_stage() {
 # ============================================================================
 # تنظیمات - این خط را با آدرس مخزن گیت‌هاب خودت جایگزین کن
 # ============================================================================
-REPO_URL="https://github.com/mehdirafatpanah/Shopvpn.git"
+REPO_URL="https://github.com/Sad0asc0Sh/Shopvpn.git"
 INSTALL_DIR="$HOME/v2ray_bot"
 SERVICE_NAME="v2raybot"
 
@@ -127,7 +127,7 @@ run_stage 1 "$TOTAL_STEPS" "$(L "📦 نصب پیش‌نیازهای سیستم"
 #    اول با گیت (بدون امکان پرامپت تعاملی) تلاش می‌کنیم و در صورت شکست،
 #    به دانلود مستقیم آرشیو (tar.gz) که این محدودیت را ندارد سوییچ می‌کنیم.
 # ----------------------------------------------------------------------------
-GITHUB_OWNER="mehdirafatpanah"
+GITHUB_OWNER="Sad0asc0Sh"
 GITHUB_REPO="Shopvpn"
 GITHUB_BRANCH="main"
 export GIT_TERMINAL_PROMPT=0
@@ -196,6 +196,7 @@ if [ ! -f "$INSTALL_DIR/.env" ]; then
     cat > "$INSTALL_DIR/.env" <<EOF
 BOT_TOKEN=$BOT_TOKEN_INPUT
 OWNER_ID=$OWNER_ID_INPUT
+SHOPVPN_SOURCE_URL=https://github.com/Sad0asc0Sh/Shopvpn
 EOF
 
     echo ""

@@ -6,7 +6,7 @@ set -u
 MODE="${1:-update}"
 INSTALL_DIR="${INSTALL_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 SERVICE_NAME="${SERVICE_NAME:-v2raybot}"
-REPO_OWNER="${REPO_OWNER:-mehdirafatpanah}"
+REPO_OWNER="${REPO_OWNER:-Sad0asc0Sh}"
 REPO_NAME="${REPO_NAME:-Shopvpn}"
 REPO_BRANCH="${REPO_BRANCH:-main}"
 export GIT_TERMINAL_PROMPT=0
