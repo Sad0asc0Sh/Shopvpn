@@ -19,6 +19,12 @@ STATUS_MAP = {
     "expired": "expired",
 }
 
+# پنل‌های قدیمی‌تر از 0.10.9 مسیر PATCH /api/v1/admin/users/{id} را ندارند.
+_UPDATE_UNSUPPORTED_MESSAGE = (
+    "پنل Doctor DNS باید به نسخه 0.10.9 یا بالاتر آپدیت شود؛ "
+    "نسخه‌ی فعلی امکان ویرایش مستقیم حساب (PATCH) را ندارد."
+)
+
 
 def telegram_id_for(username: str) -> int:
     """شناسه‌ی عددی ثابت برای هر نام کاربری؛ بالاتر از محدوده‌ی آیدی واقعی تلگرام."""
@@ -53,6 +59,9 @@ class DoctorDNSProvider(BasePanelProvider):
             raise PanelPermissionError("آی‌پی سرور بات برای این کلید مجاز نشده است.")
         if status == 404 and payload.get("error") == "not_found" and path.endswith("/devices"):
             raise PanelError("مسیر /admin/users/{id}/devices روی پنل Doctor DNS نیست (احتمالاً Doctor DNS دوباره نصب/آپدیت شده و پچ پاک شده)؛ در پنل ادمین اتصال خودکار Doctor DNS را دوباره اجرا کنید.")
+        if method == "PATCH" and path.startswith("/admin/users/") and status in (404, 405, 501) \
+                and payload.get("error") != "user_not_found":
+            raise PanelError(_UPDATE_UNSUPPORTED_MESSAGE)
         if status >= 400 or not payload or payload.get("ok") is False:
             if payload.get("message"):
                 raise PanelError(f"{action}: {payload['message']}")
@@ -178,20 +187,46 @@ class DoctorDNSProvider(BasePanelProvider):
     async def update_user(self, username: str, add_volume_gb: float = 0, add_days: int = 0,
                            reset_usage: bool = False, preserve_remaining: bool = False,
                            unlimited_volume: bool = False, user_limit: int = None) -> PanelUserResult:
-        renew = bool(add_days or reset_usage)
-        if not renew and user_limit is None:
-            raise PanelError("پنل Doctor DNS حجم یا زمان جداگانه اضافه نمی‌کند؛ فقط تمدید با خرید دوباره‌ی پلن پشتیبانی می‌شود.")
+        """تمدید/ویرایش حساب با PATCH /admin/users/{id} (Doctor DNS 0.10.9+)."""
         user = await self._account(username)
-        current = user.get("max_ips")
-        if renew:
-            if user.get("status") == "suspended":
-                await self._call("POST", f"/admin/users/{user['id']}/status", "فعال‌سازی کاربر", {"status": "active"})
-            plan_id = self._plan_id(fallback=(user.get("plan") or {}).get("id"))
-            applied = await self._call("POST", f"/admin/users/{user['id']}/plan", "تمدید پلن", {"plan_id": plan_id})
-            # تمدید تعداد دستگاه را به مقدار پلن (+ اضافه‌های همان پلن) برمی‌گرداند؛ مقدار فعلی از پاسخ پنل خوانده می‌شود
-            current = (applied.get("user") or {}).get("max_ips")
+        try:
+            volume_gb = float(add_volume_gb or 0)
+        except (TypeError, ValueError):
+            volume_gb = 0.0
+        try:
+            days_count = float(add_days or 0)
+        except (TypeError, ValueError):
+            days_count = 0.0
+
+        patch_body = {}
+        if unlimited_volume:
+            patch_body["quota_bytes"] = 0
+        elif volume_gb > 0:
+            bytes_val = int(round(volume_gb * (1024 ** 3)))
+            if reset_usage and not preserve_remaining:
+                patch_body["quota_bytes"] = bytes_val
+            else:
+                patch_body["add_quota_bytes"] = bytes_val
+        if reset_usage:
+            patch_body["reset_usage"] = True
+        if days_count > 0:
+            patch_body["add_days"] = int(days_count) if days_count.is_integer() else days_count
         if user_limit is not None:
-            await self._apply_devices(user["id"], user_limit, current)
+            try:
+                total = int(user_limit)
+            except (TypeError, ValueError):
+                raise PanelError("تعداد کاربر باید عدد صحیح باشد.")
+            if total > MAX_DEVICES:
+                raise PanelError(f"پنل Doctor DNS حداکثر {MAX_DEVICES} دستگاه را پشتیبانی می‌کند.")
+            if total >= 1:
+                patch_body["devices"] = total
+        if not patch_body:
+            raise PanelError("هیچ تغییری برای اعمال روی حساب Doctor DNS مشخص نشده است.")
+        if user.get("status") == "suspended" and any(
+                k in patch_body for k in ("quota_bytes", "add_quota_bytes", "add_days", "reset_usage")):
+            patch_body["status"] = "active"
+
+        await self._call("PATCH", f"/admin/users/{user['id']}", "به‌روزرسانی کاربر", patch_body)
         return await self.get_user(username)
 
     async def revoke_credentials(self, username: str) -> PanelUserResult:

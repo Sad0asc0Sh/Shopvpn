@@ -128,6 +128,30 @@ async def collect_vpn_files(db, link: str) -> list:
                 out.append({"filename": _safe_filename(f.get("filename"), "config"),
                             "content": str(f.get("text") or "").encode("utf-8"),
                             "label": f"{str(f.get('filename') or '').rsplit('.', 1)[0]} ({label})"})
+        # پنل Doctor DNS ممکن است به‌عنوان پنل اضافه به سرویس وصل شده باشد (مثلاً پنل اصلی 3X-UI)
+        if server_type != "doctordns":
+            cc_id = _row_get(cc, "id")
+            try:
+                links = await asyncio.to_thread(db.panel_links_for_config, int(cc_id)) if cc_id else []
+            except Exception:
+                links = []
+            from panel_providers import get_provider
+            for link in links or []:
+                try:
+                    linked = await asyncio.to_thread(db.get_panel_server, int(link["panel_server_id"]))
+                except Exception:
+                    linked = None
+                if not linked or str(_row_get(linked, "panel_type", "") or "").lower() != "doctordns":
+                    continue
+                try:
+                    bundle = await get_provider(linked).get_dns_bundle(link["username"])
+                except Exception:
+                    logger.warning("دریافت فایل‌های WireGuard پنل Doctor DNS لینک‌شده ناموفق بود.", exc_info=True)
+                    continue
+                for item in bundle.get("wg") or []:
+                    out.append({"filename": _safe_filename(item.get("filename"), "doctor-dns.conf"),
+                                "content": str(item.get("profile") or "").encode("utf-8"),
+                                "label": item.get("remark") or "WireGuard"})
     except Exception:
         logger.warning("دریافت فایل‌های کانفیگ از پنل (W-UI / Doctor DNS) ناموفق بود.", exc_info=True)
 

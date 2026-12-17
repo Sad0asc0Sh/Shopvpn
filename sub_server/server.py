@@ -440,29 +440,48 @@ async def _wui_bundle(cc, ttl: float = _WUI_TTL) -> Optional[dict]:
 _dns_cache: Dict[tuple, tuple] = {}
 
 
-async def _dns_server(cc):
+async def _dns_target(cc):
+    """(server, username, is_primary) پنل Doctor DNS این سرویس؛ اصلی یا به‌عنوان لینک اضافه."""
+    if cc is None:
+        return None, None, False
     try:
         server = await asyncio.to_thread(panel_resync._server_for, db, cc)
     except Exception:
-        return None
+        server = None
     if server and str(server["panel_type"] or "").lower() == "doctordns":
-        return server
-    return None
+        return server, cc["username"], True
+    try:
+        links = await asyncio.to_thread(db.panel_links_for_config, int(cc["id"]))
+    except Exception:
+        links = []
+    for link in links or []:
+        try:
+            linked = await asyncio.to_thread(db.get_panel_server, int(link["panel_server_id"]))
+        except Exception:
+            linked = None
+        if linked and str(linked["panel_type"] or "").lower() == "doctordns":
+            return linked, link["username"], False
+    return None, None, False
+
+
+async def _dns_server(cc):
+    server, _username, _is_primary = await _dns_target(cc)
+    return server
 
 
 async def _dns_bundle(cc, ttl: float = _WUI_TTL) -> Optional[dict]:
-    """داده‌ی سرویس Doctor DNS؛ None یعنی سرویس DNS نیست."""
-    server = await _dns_server(cc)
+    """داده‌ی سرویس Doctor DNS (اصلی یا پنل اضافه)؛ None یعنی سرویس DNS نیست."""
+    server, username, _is_primary = await _dns_target(cc)
     if server is None:
         return None
     cid = int(cc["id"])
-    key = (cid, str(cc["username"]))
+    key = (cid, int(server["id"]), str(username))
     hit = _dns_cache.get(key)
     now = time.monotonic()
     if hit and now - hit[0] < ttl:
         return hit[1]
     try:
-        bundle = dict(await get_provider(server).get_dns_bundle(cc["username"]), live=True)
+        bundle = dict(await get_provider(server).get_dns_bundle(username), live=True)
     except Exception as exc:
         log.warning("dns bundle failed cc=%s: %s", cid, type(exc).__name__)
         if hit and now - hit[0] < STALE_MAX_AGE:
@@ -480,9 +499,11 @@ async def _wg_files(cc) -> List[dict]:
     base = await asyncio.to_thread(ds.wg_files_for_config, db, cc["id"], cc)
     wui = await _wui_bundle(cc)
     if wui:
-        return _merge_files(base, wui["wg"])
+        base = _merge_files(base, wui["wg"])
     dns = await _dns_bundle(cc)
-    return _merge_files(base, dns["wg"]) if dns else base
+    if dns:
+        return _merge_files(base, dns["wg"])
+    return base
 
 
 async def _dns_page(request: Request, cc, dns: dict, settings, brand: str, page_url: str, ttl: float) -> Response:
@@ -660,6 +681,8 @@ async def sub_endpoint(request: Request) -> Response:
 
     brand = _brand(settings)
     page_url = ds.link_for_token(db, token, prof) + _scope_suffix(cc) if ds.base_url(db, prof) else ""
+    _dns_row, _dns_username, dns_primary = await _dns_target(cc)
+    dns = None
 
     # --- صفحه‌ی وب برای مرورگر
     if settings["dsub_web_page"] == "1" and ds.wants_page(ua, request.headers.get("accept", ""), query):
@@ -667,7 +690,7 @@ async def sub_endpoint(request: Request) -> Response:
         if wui is not None:
             return await _wui_page(request, cc, wui, settings, brand, page_url, ttl)
         dns = await _dns_bundle(cc, ttl)
-        if dns is not None:
+        if dns is not None and dns_primary:
             return await _dns_page(request, cc, dns, settings, brand, page_url, ttl)
         try:
             up = await cache.get(_forward_query(cc["subscription_url"], {}), PAGE_UA, ttl, fetcher=_config_fetcher(cc))
@@ -698,6 +721,8 @@ async def sub_endpoint(request: Request) -> Response:
                         (up.body or b"")[:160])
         ovpn_files = await asyncio.to_thread(ds.ovpn_files_for_config, db, cc["id"], cc)
         wg_files = await asyncio.to_thread(ds.wg_files_for_config, db, cc["id"], cc)
+        if dns:
+            wg_files = _merge_files(wg_files, dns.get("wg") or [])
         uris.extend(await asyncio.to_thread(ds.ssh_uris_for_config, db, cc["id"], cc))
         uris.extend(await _linked_panel_uris(cc, {}, PAGE_UA, ttl))
         if ok and up.fresh:
@@ -708,19 +733,22 @@ async def sub_endpoint(request: Request) -> Response:
             points = await asyncio.to_thread(db.ds_usage_points, cc["id"], now - 31 * 86400)
             series = ds.build_series(points, now)
         data = ds.build_page_data(cc, info, uris, settings, brand, page_url or str(request.url).split("?")[0],
-                                  series, ovpn=ovpn_files, wg=wg_files, panels=await _page_panels(cc, request))
+                                  series, ovpn=ovpn_files, wg=wg_files, dns=dns,
+                                  panels=await _page_panels(cc, request))
         data["live"] = ok
         await _log(cc["id"], request, "page", 200, settings)
         return render_page(data, f"{brand} · اشتراک {ds.service_name(cc)}".strip(" ·"), settings)
 
-    dns = await _dns_bundle(cc, ttl)
-    if dns is not None:
-        lines = [f"{'DNS' if k == 'ip' else k.upper()} {s['n']}: {s[k]}"
-                 for s in ds.dns_for_page(dns)["servers"] for k in ("ip", "dot", "doh") if s[k]]
-        extra = list(await asyncio.to_thread(ds.ssh_uris_for_config, db, cc["id"], cc))
-        extra.extend(await _linked_panel_uris(cc, query, ua, ttl))
-        await _log(cc["id"], request, "sub", 200, settings)
-        return _raw(200, {"cache-control": "no-store"}, "text/plain; charset=utf-8", "\n".join(lines + extra).encode("utf-8"))
+    if dns_primary:
+        if dns is None:
+            dns = await _dns_bundle(cc, ttl)
+        if dns is not None:
+            lines = [f"{'DNS' if k == 'ip' else k.upper()} {s['n']}: {s[k]}"
+                     for s in ds.dns_for_page(dns)["servers"] for k in ("ip", "dot", "doh") if s[k]]
+            extra = list(await asyncio.to_thread(ds.ssh_uris_for_config, db, cc["id"], cc))
+            extra.extend(await _linked_panel_uris(cc, query, ua, ttl))
+            await _log(cc["id"], request, "sub", 200, settings)
+            return _raw(200, {"cache-control": "no-store"}, "text/plain; charset=utf-8", "\n".join(lines + extra).encode("utf-8"))
 
     # --- اپ VPN
     try:
@@ -869,7 +897,9 @@ async def dns_login_endpoint(request: Request) -> Response:
     if not limiter.allow("ok:" + ip, RATE_OK):
         return PlainTextResponse("Too many requests", status_code=429, headers={"retry-after": "60"})
     cc = await _cc_for(request)
-    server = await _dns_server(cc) if cc is not None and str(cc["status"] or "").lower() != "deleted" else None
+    server, dns_username = None, None
+    if cc is not None and str(cc["status"] or "").lower() != "deleted":
+        server, dns_username, _is_primary = await _dns_target(cc)
     if server is None or not ds.is_enabled(db, prof):
         if not limiter.allow("miss:" + ip, RATE_MISS):
             return PlainTextResponse("Too many requests", status_code=429)
@@ -877,7 +907,7 @@ async def dns_login_endpoint(request: Request) -> Response:
     if not limiter.allow(f"dnslogin:{cc['id']}", 10):
         return PlainTextResponse("Too many requests", status_code=429, headers={"retry-after": "60"})
     try:
-        url = await get_provider(server).login_link(cc["username"])
+        url = await get_provider(server).login_link(dns_username)
     except Exception as exc:
         log.warning("dns login link failed cc=%s: %s", cc["id"], type(exc).__name__)
         return PlainTextResponse("Upstream unavailable", status_code=502, headers={"cache-control": "no-store"})

@@ -27,6 +27,8 @@ class FakeDNS:
         self.admin = True
         self.wg_admin_only = True
         self.devices_supported = True
+        self.patch_supported = True
+        self.patch_status = 404
         self.users = {}
         self.calls = []
         self.next_id = 1
@@ -35,9 +37,53 @@ class FakeDNS:
         return {"id": u["id"], "telegram_id": u["tg"], "status": u["status"], "plan": u.get("plan"),
                 "used_bytes": u.get("used", 0), "quota_bytes": u.get("quota", 0),
                 "panel_url": "https://u.example.com:8443/", "ips": ["5.120.1.2"], "max_ips": u.get("max_ips", 1),
-                "expires_at": "2026-12-01T10:00:00+00:00",
+                "expires_at": u.get("expires_at", "2026-12-01T10:00:00+00:00"),
                 "servers": [{"ip": "203.0.113.4", "n": 1, "note": "تهران", "single": False,
                              "dot": "d1.example.com", "doh": "https://d1.example.com/dns-query/tok"}]}
+
+    def patch_user(self, u, body):
+        if not isinstance(body, dict) or not body:
+            return refused(400, "no_fields", "هیچ فیلدی ارسال نشده است")
+        if "quota_bytes" in body and "add_quota_bytes" in body:
+            return refused(400, "quota_conflict", "حجم کل و حجم اضافه هم‌زمان مجاز نیست")
+        if "add_days" in body and "expires_at" in body:
+            return refused(400, "expiry_conflict", "تاریخ انقضا و روز اضافه هم‌زمان مجاز نیست")
+        recognized = {"quota_bytes", "add_quota_bytes", "reset_usage", "add_days", "expires_at",
+                      "devices", "max_ips", "status", "speed_kbps", "template_id"}
+        if not (set(body) & recognized):
+            return refused(400, "no_fields", "هیچ فیلدی ارسال نشده است")
+        if "quota_bytes" in body:
+            q = body["quota_bytes"]
+            if not isinstance(q, int) or isinstance(q, bool) or q < 0:
+                return refused(400, "bad_quota", "حجم نامعتبر است")
+            u["quota"] = q
+        if "add_quota_bytes" in body:
+            aq = body["add_quota_bytes"]
+            if not isinstance(aq, int) or isinstance(aq, bool) or aq <= 0:
+                return refused(400, "bad_quota", "حجم نامعتبر است")
+            u["quota"] = int(u.get("quota") or 0) + aq
+        if body.get("reset_usage"):
+            u["used"] = 0
+        if "add_days" in body:
+            days = body["add_days"]
+            if not isinstance(days, (int, float)) or isinstance(days, bool) or days <= 0:
+                return refused(400, "bad_days", "روز نامعتبر است")
+            u["added_days"] = u.get("added_days", 0) + days
+        if "devices" in body or "max_ips" in body:
+            val = body.get("devices", body.get("max_ips"))
+            if not isinstance(val, int) or isinstance(val, bool) or not 1 <= val <= 10:
+                return refused(400, "bad_devices", "devices باید عددی بین ۱ تا ۱۰ باشد")
+            u["max_ips"] = val
+        if "status" in body:
+            if body["status"] not in ("active", "suspended"):
+                return refused(400, "bad_status", "وضعیت نامعتبر است")
+            u["status"] = body["status"]
+            if body["status"] == "active":
+                u["warned"] = False
+        elif u.get("status") in ("over_quota", "expired", "pending") and any(
+                k in body for k in ("quota_bytes", "add_quota_bytes", "reset_usage", "add_days")):
+            u["status"] = "active"
+        return 200, {"ok": True, "message": "حساب کاربر به‌روزرسانی شد", "user": self.view(u)}
 
     def handle(self, method, path, body, auth):
         self.calls.append((method, path, body))
@@ -53,7 +99,8 @@ class FakeDNS:
             tg = body["telegram_id"]
             created = tg not in self.users
             if created:
-                self.users[tg] = {"id": self.next_id, "tg": tg, "status": "pending"}
+                self.users[tg] = {"id": self.next_id, "tg": tg, "status": "pending", "used": 0, "quota": 0,
+                                  "max_ips": 1}
                 self.next_id += 1
             return (201 if created else 200), {"ok": True, "created": created, "user": self.view(self.users[tg])}
         parts = path.strip("/").split("/")
@@ -75,7 +122,15 @@ class FakeDNS:
             if parts[2] == "doh-reset":
                 return 200, {"ok": True, "user": self.view(u)}
         if parts[0] == "admin" and parts[1] == "users":
-            u = next(x for x in self.users.values() if x["id"] == int(parts[2]))
+            u = next((x for x in self.users.values() if x["id"] == int(parts[2])), None)
+            if u is None:
+                return refused(404, "user_not_found", "کاربر پیدا نشد")
+            if len(parts) == 3 and method == "PATCH":
+                if not self.patch_supported:
+                    return refused(self.patch_status, "not_found", "نیست")
+                return self.patch_user(u, body)
+            if len(parts) < 4:
+                return refused(404, "not_found", "نیست")
             if parts[3] == "plan":
                 same = (u.get("plan") or {}).get("id") == body["plan_id"]
                 keep = u.get("extra", 0) if same else 0
@@ -168,11 +223,14 @@ class FlowTest(unittest.TestCase):
         with self.assertRaises(PanelUsernameTakenError):
             self.run_(p.create_user("svpn_1", 10, 30))
         self.run_(p.update_user("svpn_1", add_days=30))
+        self.assertEqual([c[2] for c in self.fake.calls if c[0] == "PATCH"][-1], {"add_days": 30})
         plans = [c[2]["plan_id"] for c in self.fake.calls if c[1].endswith("/plan")]
-        self.assertEqual(plans, [1, 1])
+        self.assertEqual(plans, [1])
         self.assertTrue(self.run_(p.delete_user("svpn_1")))
         self.assertEqual(self.run_(p.get_user_usage("svpn_1"))["status"], "disabled")
         self.run_(p.update_user("svpn_1", add_days=30))
+        self.assertEqual([c[2] for c in self.fake.calls if c[0] == "PATCH"][-1],
+                         {"add_days": 30, "status": "active"})
         self.assertEqual(self.run_(p.get_user_usage("svpn_1"))["status"], "active")
         self.assertEqual(self.run_(p.revoke_credentials("svpn_1")).subscription_url, "https://u.example.com:8443/?u=svpn_1")
 
@@ -202,11 +260,12 @@ class FlowTest(unittest.TestCase):
         self.assertIn("سرور 1", b["wg"][0]["remark"])
         self.assertEqual((b["info"]["total"], b["info"]["expire"] > 0), (100, True))
 
-    def test_volume_only_update_rejected(self):
+    def test_volume_only_update_uses_patch(self):
         p = get_provider(row())
         self.run_(p.create_user("svpn_2", 10, 30))
-        with self.assertRaises(PanelError):
-            self.run_(p.update_user("svpn_2", add_volume_gb=5))
+        self.run_(p.update_user("svpn_2", add_volume_gb=5))
+        self.assertEqual([c[2] for c in self.fake.calls if c[0] == "PATCH"][-1],
+                         {"add_quota_bytes": 5 * 1024 ** 3})
 
     def test_retry_after_failed_plan_apply(self):
         p = get_provider(row())
@@ -218,12 +277,14 @@ class FlowTest(unittest.TestCase):
         with self.assertRaises(PanelError):
             self.run_(get_provider(row(plan=None)).create_user("svpn_4", 1, 1))
 
-    def test_renew_falls_back_to_current_plan(self):
+    def test_update_does_not_reapply_plan(self):
         p = get_provider(row())
         self.run_(p.create_user("svpn_5", 1, 1))
         self.fake.users[telegram_id_for("svpn_5")]["plan"] = {"id": 2, "name": "x"}
+        self.fake.calls.clear()
         self.run_(get_provider(row(plan=None)).update_user("svpn_5", add_days=30))
-        self.assertEqual([c[2]["plan_id"] for c in self.fake.calls if c[1].endswith("/plan")][-1], 2)
+        self.assertFalse(any(c[1].endswith("/plan") for c in self.fake.calls))
+        self.assertEqual([c[2] for c in self.fake.calls if c[0] == "PATCH"], [{"add_days": 30}])
 
 
 class UserLimitTest(unittest.TestCase):
@@ -262,6 +323,8 @@ class UserLimitTest(unittest.TestCase):
         self.run_(p.create_user("svpn_ul4", 10, 30))
         self.run_(p.update_user("svpn_ul4", user_limit=4))
         self.assertEqual(self.max_ips("svpn_ul4"), 4)
+        self.assertEqual(self.devices_calls(), [])
+        self.assertEqual([c[2] for c in self.fake.calls if c[0] == "PATCH"], [{"devices": 4}])
         self.assertEqual(len([c for c in self.fake.calls if c[1].endswith("/plan")]), 1)
 
     def test_renew_with_user_limit(self):
@@ -291,6 +354,110 @@ class UserLimitTest(unittest.TestCase):
         self.assertIn("آپدیت", str(ctx.exception))
         # بدون تعداد کاربر، پنل قدیمی مثل قبل کار می‌کند
         self.assertTrue(self.run_(get_provider(row()).create_user("svpn_ul9", 10, 30)).subscription_url)
+
+
+class UpdateUserPatchTests(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeDNS()
+        install(self.fake)
+        self.p = get_provider(row())
+        self.run_(self.p.create_user("svpn_u", 10, 30))
+
+    def run_(self, coro):
+        return asyncio.run(coro)
+
+    def user(self):
+        return self.fake.users[telegram_id_for("svpn_u")]
+
+    def patch_bodies(self):
+        return [c[2] for c in self.fake.calls if c[0] == "PATCH"]
+
+    def test_add_volume_only_uses_add_quota_bytes(self):
+        self.run_(self.p.update_user("svpn_u", add_volume_gb=5))
+        self.assertEqual(self.patch_bodies()[-1], {"add_quota_bytes": 5 * 1024 ** 3})
+        self.assertEqual(self.user()["quota"], 100 + 5 * 1024 ** 3)
+
+    def test_volume_rounding(self):
+        self.run_(self.p.update_user("svpn_u", add_volume_gb=1.5))
+        self.assertEqual(self.patch_bodies()[-1], {"add_quota_bytes": int(round(1.5 * 1024 ** 3))})
+
+    def test_volume_with_reset_replaces_quota(self):
+        self.run_(self.p.update_user("svpn_u", add_volume_gb=2, reset_usage=True))
+        self.assertEqual(self.patch_bodies()[-1],
+                         {"quota_bytes": 2 * 1024 ** 3, "reset_usage": True})
+        self.assertEqual(self.user()["quota"], 2 * 1024 ** 3)
+
+    def test_volume_with_reset_and_preserve_remaining_adds_quota(self):
+        self.run_(self.p.update_user("svpn_u", add_volume_gb=3, reset_usage=True, preserve_remaining=True))
+        self.assertEqual(self.patch_bodies()[-1],
+                         {"add_quota_bytes": 3 * 1024 ** 3, "reset_usage": True})
+
+    def test_add_days_int_and_float(self):
+        self.run_(self.p.update_user("svpn_u", add_days=30))
+        self.assertEqual(self.patch_bodies()[-1], {"add_days": 30})
+        self.run_(self.p.update_user("svpn_u", add_days=1.5))
+        self.assertEqual(self.patch_bodies()[-1], {"add_days": 1.5})
+
+    def test_reset_usage_only(self):
+        self.user()["used"] = 50
+        self.run_(self.p.update_user("svpn_u", reset_usage=True))
+        self.assertEqual(self.patch_bodies()[-1], {"reset_usage": True})
+        self.assertEqual(self.user()["used"], 0)
+
+    def test_unlimited_volume(self):
+        self.run_(self.p.update_user("svpn_u", add_volume_gb=5, unlimited_volume=True))
+        self.assertEqual(self.patch_bodies()[-1], {"quota_bytes": 0})
+        self.assertEqual(self.user()["quota"], 0)
+
+    def test_devices_patch_and_max_validation(self):
+        self.run_(self.p.update_user("svpn_u", user_limit=4))
+        self.assertEqual(self.patch_bodies()[-1], {"devices": 4})
+        self.assertEqual(self.user()["max_ips"], 4)
+        before = len(self.patch_bodies())
+        with self.assertRaises(PanelError):
+            self.run_(self.p.update_user("svpn_u", user_limit=11))
+        self.assertEqual(len(self.patch_bodies()), before)
+
+    def test_user_limit_zero_without_other_changes_rejected(self):
+        before = len(self.patch_bodies())
+        with self.assertRaises(PanelError):
+            self.run_(self.p.update_user("svpn_u", user_limit=0))
+        self.assertEqual(len(self.patch_bodies()), before)
+
+    def test_empty_update_rejected(self):
+        before = len(self.patch_bodies())
+        with self.assertRaises(PanelError):
+            self.run_(self.p.update_user("svpn_u"))
+        self.assertEqual(len(self.patch_bodies()), before)
+
+    def test_suspended_user_reactivated_on_renew_but_not_on_devices_only(self):
+        self.run_(self.p.delete_user("svpn_u"))
+        self.assertEqual(self.user()["status"], "suspended")
+        before = len(self.patch_bodies())
+        self.run_(self.p.update_user("svpn_u", user_limit=2))
+        self.assertEqual(self.patch_bodies()[before:], [{"devices": 2}])
+        self.assertEqual(self.user()["status"], "suspended")
+        self.run_(self.p.update_user("svpn_u", add_days=30))
+        self.assertEqual(self.patch_bodies()[-1], {"add_days": 30, "status": "active"})
+        self.assertEqual(self.user()["status"], "active")
+
+    def test_suspended_user_reactivated_on_volume(self):
+        self.run_(self.p.delete_user("svpn_u"))
+        self.run_(self.p.update_user("svpn_u", unlimited_volume=True))
+        self.assertEqual(self.patch_bodies()[-1], {"quota_bytes": 0, "status": "active"})
+        self.assertEqual(self.user()["status"], "active")
+
+    def test_old_panel_patch_404_or_405_requires_upgrade(self):
+        self.fake.patch_supported = False
+        for status in (404, 405):
+            with self.subTest(status=status):
+                self.fake.patch_status = status
+                before = len(self.patch_bodies())
+                with self.assertRaises(PanelError) as ctx:
+                    self.run_(self.p.update_user("svpn_u", add_days=30))
+                self.assertIn("0.10.9", str(ctx.exception))
+                self.assertEqual(len(self.patch_bodies()), before + 1)
+                self.assertEqual(self.patch_bodies()[-1], {"add_days": 30})
 
 
 class PageDataTest(unittest.TestCase):
