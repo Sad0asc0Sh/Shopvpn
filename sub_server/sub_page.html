@@ -70,6 +70,9 @@ header{display:flex;align-items:center;justify-content:space-between;padding:6px
 .grid div{background:var(--soft);border-radius:18px;padding:12px 16px}
 .grid small{display:block;color:var(--mute);font-size:12.5px}
 .grid b{font-size:18px;font-weight:800}
+#shared-usage{order:3}
+#shared-usage[hidden]{display:none}
+#shared-usage-note{color:var(--mute);font-size:12.5px;margin:8px 0 0}
 h3{font-size:17px;font-weight:800;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
 .sec{margin-bottom:34px}
 .cfg{list-style:none;margin:0;padding:0;display:grid;gap:8px}
@@ -279,6 +282,11 @@ html:root[data-style="cyberpunk"]{--rc:8px;--bg:#06060d;--ink:#e6fbff;--mute:#7f
 </section>
 
 <section class="grid" id="info"></section>
+<section class="sec" id="shared-usage" hidden aria-labelledby="shared-usage-title">
+  <h2 id="shared-usage-title">تفکیک مصرف حجم مشترک</h2>
+  <div class="grid" id="shared-usage-details"></div>
+  <p id="shared-usage-note"></p>
+</section>
 </div>
 <div class="right">
 <section class="go">
@@ -392,19 +400,42 @@ $('#notes').innerHTML=notes.map(n=>`<div class="note"><span>${n[0]}</span><span>
 
 /* عدد اصلی با شمارش از صفر */
 const big=$('#used'),paint=v=>big.innerHTML=fa(v)+'<span>GB</span>';
-if(!D.live)big.innerHTML='—<span>GB</span>';
+const Q=D.quotaBreakdown;
+const usageKnown=Q?Q.available:D.live;
+if(!usageKnown)big.innerHTML='—<span>GB</span>';
 else if(matchMedia('(prefers-reduced-motion:reduce)').matches)paint(D.used);
 else{const t0=performance.now();(function f(t){const k=Math.min((t-t0)/1000,1);paint(D.used*(1-Math.pow(1-k,4)));if(k<1)requestAnimationFrame(f)})(t0)}
 
 /* کاشی‌های اطلاعات */
 const dfmt=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'long',day:'numeric'});
 const dshort=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',month:'long'});
-const left=D.total?Math.max(D.total-D.used,0):null;
+const left=Q?(Q.remainingBytes==null?null:Q.remainingBytes/1073741824):(D.total?Math.max(D.total-D.used,0):null);
 const tiles=[['حجم سرویس',D.total?fa(D.total)+' GB':'نامحدود'],
- ['باقی‌مانده',D.live?(D.total?fa(left)+' GB':'∞'):'—'],
+ ['باقی‌مانده',usageKnown?(left==null?'∞':fa(left)+' GB'):'—'],
  ['انقضا',D.expire?dfmt.format(new Date(D.expire*1000)):'بدون محدودیت'],
  ['تاریخ ساخت',D.created?dfmt.format(new Date(D.created*1000)):'—']];
 $('#info').innerHTML=tiles.map(r=>`<div><small>${r[0]}</small><b>${r[1]}</b></div>`).join('');
+
+if(Q){
+  $('#shared-usage').hidden=false;
+  const labels={vpn:'مصرف VPN',dns:'مصرف DNS',other:'سایر سرویس‌ها',history:'مصرف سرویس‌های جداشده'};
+  const list=$('#shared-usage-details');
+  for(const key of ['vpn','dns','other','history']){
+    const item=Q.groups[key];
+    if(!item)continue;
+    const cell=document.createElement('div');
+    const label=document.createElement('small');
+    label.textContent=labels[key];
+    const value=document.createElement('b');
+    value.textContent=item.available?fa(item.bytes/1073741824)+' GB':'هنوز ثبت نشده';
+    cell.append(label,value);
+    list.append(cell);
+  }
+  $('#shared-usage-note').textContent=Q.incomplete
+    ?'بخشی از مصرف هنوز گزارش نشده؛ اعداد فقط بر اساس گزارش‌های دریافتی‌اند.'
+    :(Q.status==='stale'?'گزارش مصرف به‌روز نیست؛ آخرین اعداد ثبت‌شده نمایش داده می‌شوند.'
+      :'هر دو سرویس از همین حجم مشترک کم می‌شوند. عددها بر اساس آخرین گزارش پنل‌ها هستند.');
+}
 
 /* نمودار ستونی خط‌چین (از نمونه‌های واقعی مصرف؛ مقدار null یعنی داده‌ای ثبت نشده) */
 const S=D.series;

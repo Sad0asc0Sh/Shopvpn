@@ -509,7 +509,7 @@ async def _wg_files(cc) -> List[dict]:
 
 
 async def _dns_page(request: Request, cc, dns: dict, settings, brand: str, page_url: str, ttl: float) -> Response:
-    pool_info = await asyncio.to_thread(ds.quota_info_for_config, db, cc["id"])
+    pool_info = await asyncio.to_thread(ds.quota_info_for_config, db, cc["id"], page_breakdown=True)
     info = pool_info or dns["info"]
     if dns.get("live") and info and not ds.is_scoped(cc):
         try:
@@ -538,7 +538,7 @@ async def _ovpn_files(cc) -> List[dict]:
 
 
 async def _wui_page(request: Request, cc, wui: dict, settings, brand: str, page_url: str, ttl: float) -> Response:
-    pool_info = await asyncio.to_thread(ds.quota_info_for_config, db, cc["id"])
+    pool_info = await asyncio.to_thread(ds.quota_info_for_config, db, cc["id"], page_breakdown=True)
     info = pool_info or wui["info"]
     if wui.get("live") and info and not ds.is_scoped(cc):
         try:
@@ -702,7 +702,7 @@ async def sub_endpoint(request: Request) -> Response:
         info = ds.parse_userinfo(up.headers.get("subscription-userinfo")) if ok else {}
         # For combined VPN+SSH products, the shared quota pool is authoritative;
         # panel headers can otherwise incorrectly show unlimited usage/expiry.
-        pool_info = await asyncio.to_thread(ds.quota_info_for_config, db, cc["id"])
+        pool_info = await asyncio.to_thread(ds.quota_info_for_config, db, cc["id"], page_breakdown=True)
         if pool_info:
             info = pool_info
         uris = ds.extract_uris(up.body) if ok else []

@@ -840,7 +840,47 @@ def extract_uris(raw: bytes) -> List[str]:
         return []
 
 
-def quota_info_for_config(db, config_id: int, any_status: bool = False) -> Optional[dict]:
+def _dns_vpn_breakdown(db, cc, usage: dict) -> Optional[dict]:
+    """Group accounted bytes for the customer page, without exposing panel IDs."""
+    config_panel = _row(cc or {}, "panel_server_id")
+    types = {}
+    groups = {}
+
+    for row in usage.get("services") or ():
+        kind = row.get("service_kind")
+        if kind == "vpn":
+            src = str(row.get("source") or "")
+            panel_type = src.removeprefix("panel:") if src.startswith("panel:") else ""
+            if not panel_type:
+                pid = row.get("node_id")
+                if str(row.get("service_id") or "").startswith("custom_config:"):
+                    pid = pid or config_panel
+                if pid:
+                    if pid not in types:
+                        types[pid] = str(_row(db.get_panel_server(int(pid)) or {}, "panel_type", "") or "").lower()
+                    panel_type = types[pid]
+            key = "dns" if panel_type in ("dnsui", "doctordns") else "vpn"
+        else:
+            key = "other"
+        group = groups.setdefault(key, {"bytes": 0, "available": False, "partial": False})
+        group["bytes"] += int(row.get("used_bytes") or 0)
+        if row.get("reported_at"):
+            group["available"] = True
+        else:
+            group["partial"] = True
+
+    if "dns" not in groups or "vpn" not in groups:
+        return None
+    history = sum(int(row.get("used_bytes") or 0) for row in usage.get("detached_services") or ())
+    if history:
+        groups["history"] = {"bytes": history, "available": True, "partial": False}
+    return {"groups": groups, "incomplete": any(g["partial"] for g in groups.values()),
+            "available": any(g["available"] for g in groups.values()),
+            "remainingBytes": usage.get("remaining_bytes"),
+            "status": str(usage.get("status") or "")}
+
+
+def quota_info_for_config(db, config_id: int, any_status: bool = False, *, page_breakdown: bool = False) -> Optional[dict]:
     """Return subscription-userinfo compatible values from the shared VPN+SSH pool.
 
     A panel may report unlimited quota for the VPN half while the product is sold
@@ -854,10 +894,16 @@ def quota_info_for_config(db, config_id: int, any_status: bool = False) -> Optio
             if node_sub:
                 return db.node_subscription_quota_info(int(config_id))
         pool = db.quota_pool_for_custom_config(int(config_id))
-        if not pool or (not any_status and str(pool.get("status") or "active") != "active"):
+        if not pool:
+            return None
+        inactive = str(pool.get("status") or "active") != "active"
+        if inactive and not (any_status or page_breakdown):
             return None
         usage = db.get_quota_usage(int(pool["id"]))
         if not usage:
+            return None
+        breakdown = _dns_vpn_breakdown(db, cc, usage) if page_breakdown else None
+        if inactive and not any_status and breakdown is None:
             return None
         expire = 0
         raw_expire = pool.get("expires_at")
@@ -876,6 +922,8 @@ def quota_info_for_config(db, config_id: int, any_status: bool = False) -> Optio
         }
         if expire:
             info["expire"] = expire
+        if breakdown is not None:
+            info["quota_breakdown"] = breakdown
         return info
     except Exception:
         return None
@@ -1476,6 +1524,7 @@ def build_page_data(cc, info: dict, uris: List[str], settings: Dict[str, str], b
         "user": service_name(cc), "brand": brand, "logo": logo,
         "state": state, "online": False,
         "used": round(used / GB, 2), "total": round(total / GB, 2) if total else None,
+        "quotaBreakdown": info.get("quota_breakdown"),
         "expire": expire, "daysLeft": left if expire else None, "planDays": plan_days,
         "created": created, "now": now,
         "notice": (settings.get("dsub_notice") or "").strip(),
