@@ -24,6 +24,7 @@ from .ibsng_provider import IBSngProvider
 from .wui_provider import WUIProvider
 from .stealth_provider import StealthProvider
 from .doctordns_provider import DoctorDNSProvider
+from .dnsui_provider import DNSUIProvider
 #‍​‌‌​​​‌‌​‌‌​​‌​‌​‌‌​‌‌​​​‌‌​​‌​‌​‌‌​‌‌‌​​‌‌​‌‌‌‌​‌‌‌​​‌​‍
 
 PROVIDERS = {
@@ -41,6 +42,7 @@ PROVIDERS = {
     "wui": WUIProvider,
     "stealth": StealthProvider,
     "doctordns": DoctorDNSProvider,
+    "dnsui": DNSUIProvider,
 }
 
 PANEL_TYPE_LABELS = {
@@ -58,6 +60,7 @@ PANEL_TYPE_LABELS = {
     "wui": "W-UI",
     "stealth": "Stealth VLESS",
     "doctordns": "Doctor DNS",
+    "dnsui": "DNS-UI",
 }
 
 # پنل‌هایی که مثل PasarGuard با «کاربر نمونه» قالب می‌گیرند (group_ids/proxy_settings)
@@ -94,11 +97,12 @@ def panel_server_is_ready(server) -> bool:
         return bool(server["group_ids"])
     return True
 
-TOKEN_ONLY_PANEL_TYPES = {"3xui": "3xui", "rebecca": "rebecca", "sui": "sui", "wgdashboard": "wgdashboard", "wui": "wui", "stealth": "stealth", "doctordns": "doctordns"}
+TOKEN_ONLY_PANEL_TYPES = {"3xui": "3xui", "rebecca": "rebecca", "sui": "sui", "wgdashboard": "wgdashboard", "wui": "wui", "stealth": "stealth", "doctordns": "doctordns", "dnsui": "dnsui"}
 # پنل‌هایی که بعد از آدرس و توکن هیچ تنظیم دیگری (قالب/inbound/ساب) نمی‌خواهند؛ فقط تست اتصال و ذخیره
-NO_SETUP_PANEL_TYPES = {"stealth"}
+NO_SETUP_PANEL_TYPES = {"stealth", "dnsui"}
 
 SECRET_PROMPTS = {
+    "dnsui": "توکن API پنل DNS-UI را وارد کنید:",
     "rebecca": "توکن (Bearer token) ادمین پنل Rebecca را بفرست:",
     "sui": "API Token پنل S-UI را بفرست (از بخش Admin ← API Token داخل پنل):",
     "wgdashboard": "API Key پنل WGDashboard را بفرست (از Settings ← API Keys داخل پنل):",

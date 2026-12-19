@@ -519,7 +519,23 @@ if(D.show.dns&&D.dns){
   $('#dnsl').innerHTML=D.dns.servers.map(s=>`<div class="vc"><h4><span class="tag">سرور ${Number(s.n)}</span><span class="n">${esc(s.note)}</span></h4>${rows(s)}</div>`).join('');
   $('#dnsl').onclick=e=>{const b=e.target.closest('button[data-c]');if(b)copy(b.dataset.c,'کپی شد',b)};
   $('#dnsip').textContent=D.dns.ips.length?'آی‌پی‌های ثبت‌شده: '+D.dns.ips.join('، '):'هنوز آی‌پی ثبت نشده؛ بدون ثبت آی‌پی DNS کار نمی‌کند. از «ورود به پنل» آی‌پی را ثبت کنید.';
-  $('#dnslogin').href=D.sub+'/dns/login';
+  const dnsButton=$('#dnslogin');
+  if(D.dns.registerIp){
+    dnsButton.href='#dnssec';
+    dnsButton.textContent='ثبت IP همین اینترنت';
+    dnsButton.onclick=async e=>{
+      e.preventDefault();
+      if(dnsButton.dataset.busy)return;
+      dnsButton.dataset.busy='1';
+      try{
+        const r=await fetch(D.sub+'/dns/bind-ip',{method:'POST',headers:{'X-Sub-Reveal':'1'}});
+        const data=await r.json();
+        $('#dnsip').textContent=r.ok?'آی‌پی ثبت‌شده: '+data.ip:(data.error||'ثبت IP ممکن نشد.');
+      }catch(_){$('#dnsip').textContent='ثبت IP ممکن نشد.';}
+      finally{delete dnsButton.dataset.busy;}
+    };
+  }else{dnsButton.href=D.sub+'/dns/login';}
+
 }
 
 /* WireGuard */

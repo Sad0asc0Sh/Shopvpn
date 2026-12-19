@@ -448,8 +448,10 @@ async def _dns_target(cc):
         server = await asyncio.to_thread(panel_resync._server_for, db, cc)
     except Exception:
         server = None
-    if server and str(server["panel_type"] or "").lower() == "doctordns":
+    if server and str(server["panel_type"] or "").lower() in {"doctordns", "dnsui"}:
         return server, cc["username"], True
+    if ds.is_scoped(cc):
+        return None, None, False
     try:
         links = await asyncio.to_thread(db.panel_links_for_config, int(cc["id"]))
     except Exception:
@@ -459,7 +461,7 @@ async def _dns_target(cc):
             linked = await asyncio.to_thread(db.get_panel_server, int(link["panel_server_id"]))
         except Exception:
             linked = None
-        if linked and str(linked["panel_type"] or "").lower() == "doctordns":
+        if linked and str(linked["panel_type"] or "").lower() in {"doctordns", "dnsui"}:
             return linked, link["username"], False
     return None, None, False
 
@@ -891,6 +893,41 @@ async def wg_endpoint(request: Request) -> Response:
     return _raw(200, headers, "application/x-wireguard-profile", item["profile"].encode("utf-8"))
 
 
+async def dns_bind_ip_endpoint(request: Request) -> Response:
+    """Register the observed public connection address, never a supplied IP."""
+    from panel_providers import PanelError
+    from panel_providers.dnsui_provider import DNSUIConflict, public_address
+
+    headers = {"cache-control": "no-store", "referrer-policy": "no-referrer"}
+    if not _same_origin(request):
+        return JSONResponse({"error": "درخواست نامعتبر است."}, 403, headers=headers)
+    # manage.sh binds Uvicorn to loopback with --no-proxy-headers. Trust only
+    # X-Real-IP on that hop, overwritten by nginx's $remote_addr (not appended).
+    peer = request.client.host if request.client else ""
+    observed = request.headers.get("x-real-ip", "") if peer in ("127.0.0.1", "::1") else peer
+    try:
+        ip = public_address(observed)
+    except PanelError:
+        return JSONResponse({"error": "آدرس عمومی شبکه مشخص نشد."}, 400, headers=headers)
+    cc = await _cc_for(request)
+    prof = await _profile(request)
+    if cc is None or str(cc["status"] or "").lower() != "active" or not ds.is_enabled(db, prof):
+        return _not_found()
+    if not limiter.allow("dns-bind-ip:" + ip, 12) or not limiter.allow(f"dns-bind:{cc['id']}", 6):
+        return JSONResponse({"error": "کمی بعد دوباره امتحان کنید."}, 429, headers=headers)
+    server, username, _ = await _dns_target(cc)
+    if server is None or server["panel_type"] != "dnsui":
+        return _not_found()
+    try:
+        await get_provider(server).bind_ip(username, ip)
+    except DNSUIConflict:
+        return JSONResponse({"error": "این IP قبلاً برای سرویس دیگری ثبت شده است."}, 409, headers=headers)
+    except PanelError:
+        return JSONResponse({"error": "ثبت IP ممکن نشد؛ وضعیت یا اعتبار سرویس را بررسی کنید."}, 502, headers=headers)
+    _dns_cache.pop((int(cc["id"]), int(server["id"]), str(username)), None)
+    return JSONResponse({"ip": ip}, headers=headers)
+
+
 async def dns_login_endpoint(request: Request) -> Response:
     prof = await _profile(request)
     ip = client_ip(request)
@@ -900,7 +937,7 @@ async def dns_login_endpoint(request: Request) -> Response:
     server, dns_username = None, None
     if cc is not None and str(cc["status"] or "").lower() != "deleted":
         server, dns_username, _is_primary = await _dns_target(cc)
-    if server is None or not ds.is_enabled(db, prof):
+    if server is None or server["panel_type"] != "doctordns" or not ds.is_enabled(db, prof):
         if not limiter.allow("miss:" + ip, RATE_MISS):
             return PlainTextResponse("Too many requests", status_code=429)
         return _not_found()
@@ -1128,12 +1165,14 @@ app = Starlette(
         Route("/s/{token}/ovpn/{n:int}", ovpn_endpoint, methods=["GET"]),
         Route("/s/{token}/wg/{n:int}", wg_endpoint, methods=["GET"]),
         Route("/s/{token}/dns/login", dns_login_endpoint, methods=["GET"]),
+        Route("/s/{token}/dns/bind-ip", dns_bind_ip_endpoint, methods=["POST"]),
         Route("/s/{token}/vpn/{n:int}/ca", vpn_ca_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}", sub_endpoint, methods=["GET", "HEAD"]),
         Route("/s/{token}/p/{pid:int}/qr.png", qr_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}/ovpn/{n:int}", ovpn_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}/wg/{n:int}", wg_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}/dns/login", dns_login_endpoint, methods=["GET"]),
+        Route("/s/{token}/p/{pid:int}/dns/bind-ip", dns_bind_ip_endpoint, methods=["POST"]),
         Route("/s/{token}/p/{pid:int}/vpn/{n:int}/ca", vpn_ca_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}/reveal", vpn_reveal_endpoint, methods=["POST"]),
         Route("/s/{token}/reveal", vpn_reveal_endpoint, methods=["POST"]),

@@ -177,6 +177,8 @@ async def _provision_vpn(db, product, quantity: int = 1, user_id: int = None, or
         effective_product = dict(product)
         effective_product["provision_target_config"] = target_config_override
     server = dict(apply_product_target(server, effective_product))
+    if server["panel_type"] == "dnsui" and (register or not shared_pool):
+        raise ProvisionError("DNS-UI فعلاً فقط به‌عنوان پنل اضافهٔ محصول مشترک پشتیبانی می‌شود.")
     first_use = product_first_use(product, server) if first_use_override is None else bool(first_use_override)
     server["start_on_first_use"] = 1 if first_use else 0
 

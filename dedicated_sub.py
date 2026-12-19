@@ -286,7 +286,7 @@ def link_for_token(db, token: str, profile: Optional[dict] = None) -> str:
     return f"{base_url(db, profile)}/s/{token}"
 
 
-PANEL_DSUB_REQUIRED_TYPES = ("wui", "doctordns")
+PANEL_DSUB_REQUIRED_TYPES = ("wui", "doctordns", "dnsui")
 
 PANEL_DSUB_OFF_MESSAGE = "ساب اختصاصی برای پنل «{names}» غیرفعال است؛ ابتدا آن را از تنظیمات پیشرفته‌ی پنل روشن کنید."
 
@@ -509,7 +509,7 @@ def scoped_config(db, cc, panel_id) -> Optional[dict]:
 
 def panel_page_links(db, cc, token: str) -> List[dict]:
     """لینک ساب اختصاصیِ هر پنل برای صفحه‌ی ساب مرکزی؛ خالی اگر سرویس چندپنلی نیست."""
-    entries = panel_entries(db, cc)
+    entries = [entry for entry in panel_entries(db, cc) if entry["panel_type"] != "dnsui"]
     if len(entries) < 2:
         return []
     current = cc.get(SCOPE_KEY) if isinstance(cc, dict) else None
@@ -1415,7 +1415,7 @@ def dns_for_page(dns: Optional[dict]) -> Optional[dict]:
         servers.append({"n": int(e.get("n") or len(servers) + 1), "ip": ip, "note": str(e.get("note") or ""),
                         "dot": str(e.get("dot") or ""), "doh": str(e.get("doh") or "")})
     return {"servers": servers, "ips": [str(x) for x in (dns.get("ips") or [])][:10],
-            "maxIps": int(dns.get("max_ips") or 0)}
+            "maxIps": int(dns.get("max_ips") or 0), "registerIp": bool(dns.get("register_ip"))}
 
 
 def vpn_secret(entries: Optional[List[dict]], index: int, what: str) -> Optional[str]:
