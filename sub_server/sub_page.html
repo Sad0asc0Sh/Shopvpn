@@ -410,8 +410,11 @@ else{const t0=performance.now();(function f(t){const k=Math.min((t-t0)/1000,1);p
 const dfmt=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'long',day:'numeric'});
 const dshort=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',month:'long'});
 const left=Q?(Q.remainingBytes==null?null:Q.remainingBytes/1073741824):(D.total?Math.max(D.total-D.used,0):null);
+const balance=Q&&Q.balanceState!=='confirmed'
+  ?(Q.balanceState==='stale'?'گزارش به‌روز نیست':'در انتظار گزارش')
+  :(usageKnown?(left==null?'∞':fa(left)+' GB'):'—');
 const tiles=[['حجم سرویس',D.total?fa(D.total)+' GB':'نامحدود'],
- ['باقی‌مانده',usageKnown?(left==null?'∞':fa(left)+' GB'):'—'],
+ ['باقی‌مانده',balance],
  ['انقضا',D.expire?dfmt.format(new Date(D.expire*1000)):'بدون محدودیت'],
  ['تاریخ ساخت',D.created?dfmt.format(new Date(D.created*1000)):'—']];
 $('#info').innerHTML=tiles.map(r=>`<div><small>${r[0]}</small><b>${r[1]}</b></div>`).join('');
@@ -433,7 +436,7 @@ if(Q){
   }
   $('#shared-usage-note').textContent=Q.incomplete
     ?'بخشی از مصرف هنوز گزارش نشده؛ اعداد فقط بر اساس گزارش‌های دریافتی‌اند.'
-    :(Q.status==='stale'?'گزارش مصرف به‌روز نیست؛ آخرین اعداد ثبت‌شده نمایش داده می‌شوند.'
+    :(Q.balanceState==='stale'?'گزارش مصرف به‌روز نیست؛ آخرین اعداد ثبت‌شده نمایش داده می‌شوند.'
       :'هر دو سرویس از همین حجم مشترک کم می‌شوند. عددها بر اساس آخرین گزارش پنل‌ها هستند.');
 }
 
@@ -464,13 +467,13 @@ function draw(){
   $('#a1').textContent=label(range,0,n);$('#a2').textContent=range==='d'?'اکنون':'امروز';
   pick(n-1);insight();
 }
-if(D.show.chart&&S){
+if(!Q&&D.show.chart&&S){
   $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;range=b.dataset.r;
     document.querySelectorAll('#tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()};
   draw();
 }else{
   $('#chartbox').hidden=true;
-  $('#ins').textContent=D.show.chart?'نمودار مصرف روزانه پس از چند ساعت استفاده فعال می‌شود':'';
+  $('#ins').textContent=!Q&&D.show.chart?'نمودار مصرف روزانه پس از چند ساعت استفاده فعال می‌شود':'';
 }
 
 /* اتصال سریع بر اساس سیستم‌عامل */
@@ -668,7 +671,7 @@ if(previewMode){
     }
     const show=Object.assign({configs:true,chart:true,qr:true,apps:true,faq:true},b.show||{});
     $('#cfgsec').hidden=!show.configs;
-    $('#chartbox').hidden=!show.chart;
+    $('#chartbox').hidden=!!Q||!show.chart;
     $('#appsec').hidden=!show.apps;
     $('#faqsec').hidden=!show.faq;
     $('#subqr').hidden=!show.qr;

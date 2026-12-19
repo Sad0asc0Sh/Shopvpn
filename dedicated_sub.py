@@ -845,6 +845,10 @@ def _dns_vpn_breakdown(db, cc, usage: dict) -> Optional[dict]:
     config_panel = _row(cc or {}, "panel_server_id")
     types = {}
     groups = {}
+    now = int(time.time())
+    # QuotaReconciler's default freshness window. Check individual timestamps
+    # here as the worker does not persist a stale flag during its grace period.
+    stale = str(usage.get("status") or "") in {"stale", "stale_grace"}
 
     for row in usage.get("services") or ():
         kind = row.get("service_kind")
@@ -864,8 +868,10 @@ def _dns_vpn_breakdown(db, cc, usage: dict) -> Optional[dict]:
             key = "other"
         group = groups.setdefault(key, {"bytes": 0, "available": False, "partial": False})
         group["bytes"] += int(row.get("used_bytes") or 0)
-        if row.get("reported_at"):
+        reported = parse_dt(row.get("reported_at"))
+        if reported is not None:
             group["available"] = True
+            stale = stale or abs(now - reported) > 300
         else:
             group["partial"] = True
 
@@ -874,10 +880,12 @@ def _dns_vpn_breakdown(db, cc, usage: dict) -> Optional[dict]:
     history = sum(int(row.get("used_bytes") or 0) for row in usage.get("detached_services") or ())
     if history:
         groups["history"] = {"bytes": history, "available": True, "partial": False}
-    return {"groups": groups, "incomplete": any(g["partial"] for g in groups.values()),
+    incomplete = any(g["partial"] for g in groups.values())
+    state = "pending" if incomplete else "stale" if stale else "confirmed"
+    return {"groups": groups, "incomplete": incomplete,
             "available": any(g["available"] for g in groups.values()),
-            "remainingBytes": usage.get("remaining_bytes"),
-            "status": str(usage.get("status") or "")}
+            "remainingBytes": usage.get("remaining_bytes") if state == "confirmed" else None,
+            "balanceState": state, "status": str(usage.get("status") or "")}
 
 
 def quota_info_for_config(db, config_id: int, any_status: bool = False, *, page_breakdown: bool = False) -> Optional[dict]:

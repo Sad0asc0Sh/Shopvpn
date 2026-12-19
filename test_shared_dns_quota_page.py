@@ -2,6 +2,7 @@
 import json
 import re
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from test_dedicated_sub import CHROME, GB, VLESS, add_service, b64, make_db
@@ -60,6 +61,7 @@ class SharedDNSQuotaPageTests(unittest.TestCase):
         self.assertEqual(result["total"], 100)
         display = result["quotaBreakdown"]
         self.assertEqual(display["remainingBytes"], 50 * GB)
+        self.assertEqual(display["balanceState"], "confirmed")
         self.assertEqual({k: v["bytes"] for k, v in display["groups"].items()},
                          {"vpn": 30 * GB, "dns": 20 * GB})
         self.assertFalse(display["incomplete"])
@@ -70,6 +72,19 @@ class SharedDNSQuotaPageTests(unittest.TestCase):
         self.assertTrue(breakdown["incomplete"])
         self.assertFalse(breakdown["groups"]["dns"]["available"])
         self.assertTrue(breakdown["groups"]["vpn"]["available"])
+        self.assertEqual(breakdown["balanceState"], "pending")
+        self.assertIsNone(breakdown["remainingBytes"])
+
+    def test_aged_dns_snapshot_hides_balance_in_active_pool(self):
+        self._report(self.vpn_id, 30, "panel:3xui")
+        old = (datetime.now(timezone.utc) - timedelta(minutes=6)).isoformat()
+        self.db.record_usage_snapshot("vpn", self.dns_id, 20 * GB,
+                                      source="panel:dnsui", reported_at=old)
+        breakdown = self._page()["quotaBreakdown"]
+        self.assertEqual(breakdown["status"], "active")
+        self.assertEqual(breakdown["balanceState"], "stale")
+        self.assertIsNone(breakdown["remainingBytes"])
+        self.assertTrue(breakdown["groups"]["dns"]["available"])
 
     def test_exceeded_pool_keeps_totals_in_browser(self):
         self._report(self.vpn_id, 75, "panel:3xui")
