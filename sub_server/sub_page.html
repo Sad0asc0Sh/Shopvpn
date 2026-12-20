@@ -342,6 +342,16 @@ main.sub-dashboard[data-view="dns"] .right>.go,main.sub-dashboard[data-view="dns
 main.sub-dashboard[data-view="vpn"] :is(#dnssec,#appsec,#faqsec){display:none}
 main.sub-dashboard[data-view="apps"] .right>.go,main.sub-dashboard[data-view="apps"] .right>.sec:not(#appsec,#faqsec){display:none}
 #dock{display:none!important}
+/* Grid tracks must shrink with the card, even when a config label is unbroken. */
+.sub-dashboard :is(.cfg,.vpn){grid-template-columns:minmax(0,1fr)}
+.sub-dashboard :is(.cfg li,.vc,.vc h4,.vr){min-inline-size:0}
+@media(max-width:480px){
+  .sub-dashboard .cfg li{flex-wrap:wrap;gap:6px 8px;padding:9px 11px}
+  .sub-dashboard .cfg .f{flex:none}
+  .sub-dashboard .cfg .n{flex:1 1 calc(100% - 36px);white-space:normal;overflow-wrap:anywhere}
+  .sub-dashboard .cfg :is(.tag,.sm){flex:none}
+  .sub-dashboard .dashboard-nav button{min-inline-size:0;white-space:normal;text-align:center;line-height:1.25}
+}
 @media(max-width:760px){
 main.sub-dashboard{padding:16px 12px calc(90px + env(safe-area-inset-bottom,0px));max-width:560px}
 main.sub-dashboard header{margin-bottom:12px;padding-bottom:12px}
