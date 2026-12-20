@@ -903,6 +903,34 @@ async def wg_endpoint(request: Request) -> Response:
     return _raw(200, headers, "application/x-wireguard-profile", item["profile"].encode("utf-8"))
 
 
+def _dns_observed_ip(request: Request) -> str:
+    from panel_providers.dnsui_provider import public_address
+    # Accept only the immediate loopback nginx hop's overwritten X-Real-IP.
+    peer = request.client.host if request.client else ""
+    return public_address(request.headers.get("x-real-ip", "") if peer in ("127.0.0.1", "::1") else peer)
+
+
+async def dns_current_ip_endpoint(request: Request) -> Response:
+    """Return the same address registration would use, without changing it."""
+    from panel_providers import PanelError
+    headers = {"cache-control": "no-store", "referrer-policy": "no-referrer"}
+    if not _same_origin(request):
+        return JSONResponse({"error": "درخواست نامعتبر است."}, 403, headers=headers)
+    cc, prof = await _cc_for(request), await _profile(request)
+    if cc is None or str(cc["status"] or "").lower() != "active" or not ds.is_enabled(db, prof):
+        return _not_found()
+    try:
+        ip = _dns_observed_ip(request)
+    except PanelError:
+        return JSONResponse({"error": "آدرس عمومی شبکه مشخص نشد."}, 400, headers=headers)
+    if not limiter.allow("dns-current:" + ip, 30):
+        return JSONResponse({"error": "کمی بعد دوباره امتحان کنید."}, 429, headers=headers)
+    server, _, _ = await _dns_target(cc)
+    if server is None or server["panel_type"] != "dnsui":
+        return _not_found()
+    return JSONResponse({"ip": ip}, headers=headers)
+
+
 async def dns_bind_ip_endpoint(request: Request) -> Response:
     """Register the observed public connection address, never a supplied IP."""
     from panel_providers import PanelError
@@ -911,12 +939,8 @@ async def dns_bind_ip_endpoint(request: Request) -> Response:
     headers = {"cache-control": "no-store", "referrer-policy": "no-referrer"}
     if not _same_origin(request):
         return JSONResponse({"error": "درخواست نامعتبر است."}, 403, headers=headers)
-    # manage.sh binds Uvicorn to loopback with --no-proxy-headers. Trust only
-    # X-Real-IP on that hop, overwritten by nginx's $remote_addr (not appended).
-    peer = request.client.host if request.client else ""
-    observed = request.headers.get("x-real-ip", "") if peer in ("127.0.0.1", "::1") else peer
     try:
-        ip = public_address(observed)
+        ip = _dns_observed_ip(request)
     except PanelError:
         return JSONResponse({"error": "آدرس عمومی شبکه مشخص نشد."}, 400, headers=headers)
     cc = await _cc_for(request)
@@ -931,18 +955,21 @@ async def dns_bind_ip_endpoint(request: Request) -> Response:
     lease_path = os.getenv("DNSUI_EDGE_LEASE_DB")
     until = None
     try:
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 512:
+                return JSONResponse({"error": "درخواست نامعتبر است."}, 413, headers=headers)
+            raw.extend(chunk)
+        data = json.loads(raw) if raw else {}
+        if not isinstance(data, dict) or set(data) - {"duration", "expected_ip"}:
+            raise ValueError("invalid registration request")
+        if "expected_ip" in data and data["expected_ip"] != ip:
+            return JSONResponse({"ip": ip, "error": "آی‌پی اینترنت تغییر کرد؛ آی‌پی جدید را ببین و دوباره ثبت بزن."},
+                                409, headers=headers)
         provider = get_provider(server)
         if not lease_path:
             await provider.bind_ip(username, ip)
         else:
-            raw = bytearray()
-            async for chunk in request.stream():
-                if len(raw) + len(chunk) > 512:
-                    return JSONResponse({"error": "درخواست نامعتبر است."}, 413, headers=headers)
-                raw.extend(chunk)
-            data = json.loads(raw) if raw else {}
-            if not isinstance(data, dict) or set(data) - {"duration"}:
-                raise ValueError("invalid duration request")
             vpn_exits = {public_address(value) for value in os.getenv("DNSUI_VPN_EXIT_IPS", "").split()}
             if ip in vpn_exits:
                 return JSONResponse({"error": "اول VPN را خاموش کن و از همین اینترنت آی‌پی را ثبت کن."},
@@ -1217,6 +1244,7 @@ app = Starlette(
         Route("/s/{token}/ovpn/{n:int}", ovpn_endpoint, methods=["GET"]),
         Route("/s/{token}/wg/{n:int}", wg_endpoint, methods=["GET"]),
         Route("/s/{token}/dns/login", dns_login_endpoint, methods=["GET"]),
+        Route("/s/{token}/dns/current-ip", dns_current_ip_endpoint, methods=["GET"]),
         Route("/s/{token}/dns/bind-ip", dns_bind_ip_endpoint, methods=["POST"]),
         Route("/s/{token}/vpn/{n:int}/ca", vpn_ca_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}", sub_endpoint, methods=["GET", "HEAD"]),
@@ -1224,6 +1252,7 @@ app = Starlette(
         Route("/s/{token}/p/{pid:int}/ovpn/{n:int}", ovpn_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}/wg/{n:int}", wg_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}/dns/login", dns_login_endpoint, methods=["GET"]),
+        Route("/s/{token}/p/{pid:int}/dns/current-ip", dns_current_ip_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}/dns/bind-ip", dns_bind_ip_endpoint, methods=["POST"]),
         Route("/s/{token}/p/{pid:int}/vpn/{n:int}/ca", vpn_ca_endpoint, methods=["GET"]),
         Route("/s/{token}/p/{pid:int}/reveal", vpn_reveal_endpoint, methods=["POST"]),

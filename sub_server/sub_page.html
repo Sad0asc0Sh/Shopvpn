@@ -316,7 +316,9 @@ html:root[data-style="cyberpunk"]{--rc:8px;--bg:#06060d;--ink:#e6fbff;--mute:#7f
 <section class="sec" id="dnssec" hidden>
   <h3>DNS</h3>
   <div class="vpn" id="dnsl"></div>
+  <p class="vh" id="dnscurrent" hidden aria-live="polite">آی‌پی فعلی اینترنت: <bdi id="dnscurrentvalue"></bdi></p>
   <p class="vh" id="dnsip"></p>
+  <p class="vh" id="dnsfeedback" hidden role="status"></p>
   <div id="dnslease" class="vh" hidden>
     <label for="dnsduration">مدت مجوز آی‌پی</label>
     <select id="dnsduration">
@@ -571,6 +573,19 @@ if(D.show.dns&&D.dns){
   if(D.dns.registerIp){
     dnsButton.href='#dnssec';
     dnsButton.textContent='ثبت IP همین اینترنت';
+    let observedIP='';
+    const feedback=(value)=>{const e=$('#dnsfeedback');e.textContent=value;e.hidden=!value;};
+    const currentIP=(ip)=>{observedIP=typeof ip==='string'?ip:'';$('#dnscurrentvalue').textContent=observedIP||'نامشخص';};
+    const refreshIP=async()=>{
+      $('#dnscurrentvalue').textContent='در حال بررسی…';
+      try{
+        const r=await fetch(D.sub+'/dns/current-ip',{cache:'no-store',headers:{'X-Sub-Reveal':'1'}});
+        const data=await r.json();
+        currentIP(r.ok?data.ip:'');
+      }catch(_){currentIP('');}
+    };
+    $('#dnscurrent').hidden=false;
+    refreshIP();
     const setIPStatus=(ip,until)=>{
       if(!until || until*1000<=Date.now()){
         $('#dnsip').textContent='مجوز آی‌پی فعال نیست؛ دوباره ثبت کن.';
@@ -589,22 +604,35 @@ if(D.show.dns&&D.dns){
       if(dnsButton.dataset.busy)return;
       dnsButton.dataset.busy='1';
       try{
-        const request={method:'POST',headers:{'X-Sub-Reveal':'1'}};
+        if(!observedIP){
+          await refreshIP();
+          feedback(observedIP?'آی‌پی فعلی را بررسی کن و دوباره ثبت بزن.':'آی‌پی عمومی مشخص نشد؛ دوباره امتحان کن.');
+          return;
+        }
+        feedback('');
+        const payload={expected_ip:observedIP};
+        const request={method:'POST',headers:{'X-Sub-Reveal':'1','Content-Type':'application/json'}};
         if(D.dns.leaseMode){
           const pick=$('#dnsduration').value;
           const duration=pick==='plan'?'plan':pick==='custom'?Number($('#dnsamount').value)*Number($('#dnsunit').value):Number(pick);
           if(duration!=='plan'&&(!Number.isInteger(duration)||duration<1||duration>8760)){
-            $('#dnsip').textContent='مدت مجوز را بین ۱ تا ۸۷۶۰ ساعت انتخاب کن.';
+            feedback('مدت مجوز را بین ۱ تا ۸۷۶۰ ساعت انتخاب کن.');
             return;
           }
-          request.headers['Content-Type']='application/json';
-          request.body=JSON.stringify({duration});
+          payload.duration=duration;
         }
+        request.body=JSON.stringify(payload);
         const r=await fetch(D.sub+'/dns/bind-ip',request);
         const data=await r.json();
-        if(r.ok&&D.dns.leaseMode){setIPStatus(data.ip,data.ip_valid_until);}
-        else{$('#dnsip').textContent=r.ok?'آی‌پی ثبت‌شده: '+data.ip:(data.error||'ثبت IP ممکن نشد.');}
-      }catch(_){$('#dnsip').textContent='ثبت IP ممکن نشد.';}
+        if(r.ok){
+          currentIP(data.ip);
+          if(D.dns.leaseMode){setIPStatus(data.ip,data.ip_valid_until);}
+          else{$('#dnsip').textContent='آی‌پی ثبت‌شده: '+data.ip;}
+        }else{
+          if(r.status===409&&data.ip)currentIP(data.ip);
+          feedback(data.error||'ثبت IP ممکن نشد.');
+        }
+      }catch(_){feedback('ثبت IP ممکن نشد.');}
       finally{delete dnsButton.dataset.busy;}
     };
   }else{dnsButton.href=D.sub+'/dns/login';}

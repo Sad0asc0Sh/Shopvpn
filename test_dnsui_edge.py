@@ -14,9 +14,11 @@ class EdgeTests(unittest.IsolatedAsyncioTestCase):
             await dns.create_user("edge-test", 1, 14)
 
         async def register_from_subscription(ip):
+            async def receive():
+                return {"type": "http.request", "body": b"", "more_body": False}
             request = Request({"type": "http", "method": "POST", "path": "/s/fixture/dns-bind",
                                "client": (ip, 40000),
-                               "headers": [(b"x-sub-reveal", b"1"), (b"sec-fetch-site", b"same-origin")]})
+                               "headers": [(b"x-sub-reveal", b"1"), (b"sec-fetch-site", b"same-origin")]}, receive)
             with (patch.object(sub_server, "_cc_for", AsyncMock(return_value={"id": 901, "status": "active"})),
                   patch.object(sub_server, "_profile", AsyncMock(return_value=None)),
                   patch.object(sub_server.ds, "is_enabled", return_value=True),
