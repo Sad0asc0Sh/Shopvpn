@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -256,21 +256,128 @@ html:root[data-style="cyberpunk"]{--rc:8px;--bg:#06060d;--ink:#e6fbff;--mute:#7f
 :root[data-density="compact"] .ap{padding:9px 12px}
 :root[data-density="compact"] summary{padding:8px 2px}
 :root[data-density="comfortable"] .grid div{padding-top:14px;padding-bottom:14px}
+
+/* ShopVPN subscriber dashboard: an RTL, graphite/teal layout inspired by the owner’s reference. */
+:root{--bg:#0b1017;--ink:#e9f2f6;--mute:#9cabbc;--line:#283746;--soft:#141e2a;--inv:#0b1119;--surface:#101923;--gridmark:#263543;--accent:#2dd4bf;--accent2:#84aaff;--rc:18px;color-scheme:dark}
+html:root[data-theme="dark"]{--bg:#0b1017;--ink:#e9f2f6;--mute:#9cabbc;--line:#283746;--soft:#141e2a;--inv:#0b1119;--surface:#101923;--gridmark:#263543;color-scheme:dark}
+html:root[data-theme="light"]{--bg:#eef3f7;--ink:#142631;--mute:#526575;--line:#cdd9e2;--soft:#edf3f6;--inv:#f3fafb;--surface:#fff;--gridmark:#d1dce6;color-scheme:light}
+html:root[data-style="cyberpunk"][data-theme="light"] #theme,html:root[data-style="cyberpunk"][data-theme="dark"] #theme{display:grid}
+html:root[data-style] body{min-height:100vh;background:radial-gradient(ellipse at 86% -10%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 42%),radial-gradient(var(--gridmark) .8px,transparent .8px) 0 0/19px 19px,var(--bg)}
+html:root[data-style] body::before{display:none}
+main.sub-dashboard{display:block;max-width:1170px;margin:auto;padding:26px 28px 48px}
+main.sub-dashboard header{padding:0 0 18px;margin-bottom:17px;gap:22px;border-bottom:1px solid var(--line)}
+.dashboard-id{display:flex;align-items:center;gap:12px;min-width:0}
+.brandmark{width:46px;height:46px;flex:0 0 46px;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:15px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent)}
+.logo{width:46px;height:46px;border-radius:15px}
+.who{font-size:15px}.who .brand{font-size:11.5px;font-weight:700;letter-spacing:.015em}
+.theme-wrap{display:flex;align-items:center;gap:11px;margin-inline-start:auto}
+.privacy-mark{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:12px}
+.privacy-mark svg{width:14px;height:14px;flex:none}
+.ic{border-radius:12px;background:var(--surface);width:42px;height:42px}
+.dashboard-nav{display:flex;align-items:center;gap:6px;margin:0 0 21px;padding:5px;border:1px solid var(--line);background:var(--surface);width:max-content;max-width:100%;border-radius:15px}
+.dashboard-nav button{display:flex;align-items:center;gap:7px;border:1px solid transparent;color:var(--mute);background:none;border-radius:11px;min-height:37px;padding:4px 14px;font-size:13px;font-weight:700;white-space:nowrap}
+.dashboard-nav button svg{width:15px;height:15px;flex:none}
+.dashboard-nav button[aria-current="page"]{color:var(--ink);border-color:color-mix(in srgb,var(--accent) 42%,var(--line));background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+.dashboard-nav button:hover{color:var(--ink)}
+main.sub-dashboard :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#dashboard-intro{margin-bottom:15px}
+#dashboard-intro h1{font-size:clamp(23px,3vw,31px);font-weight:900;line-height:1.25;margin:0 0 5px}
+#dashboard-intro p{color:var(--mute);font-size:13px;margin:0}
+.dashboard-columns{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:18px;align-items:start}
+.dashboard-columns>.left,.dashboard-columns>.right{display:block;position:static;min-width:0}
+html:root[data-style] .dashboard-columns .panel{--ink:#111c27;--inv:#e8f4fa;color:#e8f4fa;position:relative;margin:0 0 14px;padding:22px 22px 18px;border:1px solid #32485a;border-radius:calc(var(--rc) + 4px);background:radial-gradient(ellipse at 7% 0%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 54%),linear-gradient(145deg,#19283a,#101923 66%);box-shadow:0 18px 35px -27px rgba(0,0,0,.9)}
+html:root[data-style] .dashboard-columns .panel::before{display:block;opacity:.18;mask:linear-gradient(90deg,#000,transparent 70%);background:radial-gradient(#8dbcc9 .9px,transparent .9px) 0 0/15px 15px}
+.hero-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hero-kicker{font:700 10px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.13em;color:#a2b8c8}
+.pill{background:#09292b;border:1px solid #225054;color:#bdf6e8;font-size:12px}
+.pill.bad{background:#332124;color:#ffd0c8;border-color:#784647}
+.pill .dot{background:#55e3bb}
+.pill.bad .dot{background:none;border-color:#ffc1bd}
+.hero-reading{display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,.43fr);gap:16px;align-items:center;padding-top:13px}
+.hero-reading .lbl{color:#aec2cf;opacity:1;font-size:12px;margin-top:3px}
+.dashboard-columns .big{font-weight:900;font-size:clamp(38px,7vw,61px);letter-spacing:0;color:#f1fbff}
+.dashboard-columns .big span{color:#bcd1df;opacity:1;font-size:.29em}
+.hero-subline{margin:9px 0 0;color:#b8cad7;font-size:12px}
+.hero-subline b{color:#eef9ff}
+.hero-gauge{--share:0%;aspect-ratio:1;width:min(106px,100%);margin-inline-start:auto;padding:7px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#65dfcd var(--share),#354653 var(--share));box-shadow:0 0 26px #62ddce1a}
+.hero-gauge .dial-core{width:100%;height:100%;border-radius:50%;background:#14212c;display:flex;justify-content:center;align-items:center;flex-direction:column;text-align:center;line-height:1.35}
+.hero-gauge b{font-size:22px;color:#ecfbfd}.hero-gauge small{font-size:10px;color:#9fb7c6}
+.dashboard-columns .ins{margin:6px 0 10px;min-height:0;color:#b8cad7;font-size:12px}.dashboard-columns .ins:empty{display:none}
+.dashboard-columns .mt:empty{display:none}
+.dashboard-columns .panel .mt{margin:6px 0}
+.dashboard-columns .panel .m .r{color:#e8f1f6}
+#info{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px;gap:8px}
+html:root[data-style] #info div{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);padding:9px 10px;box-shadow:none}
+#info small{font-size:10.5px;white-space:normal}
+#info b{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+html:root[data-style] .dashboard-columns .go,html:root[data-style] .dashboard-columns .sec{padding:17px 18px;margin:0 0 14px;border:1px solid var(--line);border-radius:var(--rc);background:var(--surface);box-shadow:0 13px 28px -25px #0009}
+.section-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.section-row h2,.section-row h3{margin:0;border:0;padding:0;font-size:17px;font-weight:900}
+.eyebrow{direction:ltr;color:var(--mute);font:700 10px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.08em}
+#shared-usage-title{font-size:16px;margin:0 0 10px}
+#shared-usage-details{margin-bottom:0}
+html:root[data-style] #shared-usage-details div{background:var(--soft);border:1px solid var(--line);box-shadow:none}
+html:root[data-style] #shared-usage-details div:first-child{border-inline-start:3px solid var(--accent2)}
+html:root[data-style] #shared-usage-details div:nth-child(2){border-inline-start:3px solid var(--accent)}
+html:root[data-style] .dashboard-columns .cta,html:root[data-style] .dashboard-columns .sm.k{background:var(--accent)!important;border-color:var(--accent)!important;color:#102b31!important;box-shadow:none}
+html:root[data-style] .dashboard-columns .sm{min-height:34px;border-radius:10px;font-weight:700}
+html:root[data-style] .dashboard-columns .sub code{background:var(--soft);border:1px solid var(--line);color:var(--ink);box-shadow:none}
+.ip-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-block:12px}
+.ip-summary .vh{margin:0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--soft);min-height:62px;font-size:12px}
+#dnscurrentvalue{display:block;direction:ltr;color:var(--ink);font:700 13px/1.6 ui-monospace,monospace}
+#dnslease{margin:9px 0;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--soft)}
+#dnslease select,#dnslease input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:9px;min-height:35px;padding:4px 9px;margin-block:3px}
+#dnslease input{width:75px}#dnsdurationcustom{display:block;margin-top:5px}
+#dnsfeedback{color:var(--ink);padding:8px 10px;border-inline-start:3px solid var(--accent2);background:var(--soft);border-radius:8px}
+#dnslogin{margin-inline-start:0;width:100%;justify-content:center;padding:9px}
+#dnssec #dnsl{margin:10px 0}#dnssec #dnsl .vc{background:var(--soft)}
+#dns-note{color:var(--mute);font-size:12px;margin:10px 0 0}
+#dns-overview-link{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--rc);padding:12px 14px;text-align:start;font-size:13px;font-weight:800}
+#dns-overview-link b{color:var(--accent);font-size:15px}
+#dns-overview-link small{display:block;color:var(--mute);font-size:11px;font-weight:400}
+main.sub-dashboard[data-view="overview"] .right>.sec{display:none}
+main.sub-dashboard:not([data-view="overview"]) .left,main.sub-dashboard:not([data-view="overview"]) #dns-overview-link{display:none}
+main.sub-dashboard:not([data-view="overview"]) .dashboard-columns{grid-template-columns:minmax(0,1fr);max-width:730px;margin-inline:auto}
+main.sub-dashboard[data-view="dns"] .right>.go,main.sub-dashboard[data-view="dns"] .right>.sec:not(#dnssec){display:none}
+main.sub-dashboard[data-view="vpn"] :is(#dnssec,#appsec,#faqsec){display:none}
+main.sub-dashboard[data-view="apps"] .right>.go,main.sub-dashboard[data-view="apps"] .right>.sec:not(#appsec,#faqsec){display:none}
+#dock{display:none!important}
+@media(max-width:760px){
+main.sub-dashboard{padding:16px 12px calc(90px + env(safe-area-inset-bottom,0px));max-width:560px}
+main.sub-dashboard header{margin-bottom:12px;padding-bottom:12px}
+.dashboard-columns{grid-template-columns:minmax(0,1fr);gap:12px}
+.dashboard-nav{position:fixed;z-index:8;inset-inline:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:auto;justify-content:stretch;margin:0;background:var(--surface);box-shadow:0 12px 32px #0009}
+.dashboard-nav button{flex:1 1 0;flex-direction:column;gap:3px;padding:6px 4px;min-height:48px;font-size:11px;justify-content:center}
+.privacy-mark{display:none}#info{grid-template-columns:repeat(2,minmax(0,1fr))}
+#toast{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:355px){.dashboard-columns .panel{padding:16px}.hero-reading{gap:8px}.privacy-mark{display:none}.ip-summary{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
-<main>
+<main class="sub-dashboard" id="sub-dashboard" data-view="overview">
 <header>
-  <div class="id"><img class="logo" id="logo" alt="" hidden><div class="who"><small class="brand" id="brand" hidden></small><span id="uname"></span></div></div>
-  <button class="ic" id="theme" aria-label="تغییر تم"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></svg></button>
+  <div class="dashboard-id"><img class="logo" id="logo" alt="" hidden><span class="brandmark" id="brandmark"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.3c0 4.3 2.8 7.6 7.5 9.7 4.7-2.1 7.5-5.4 7.5-9.7V6L12 3Z"/><path d="m8.9 12 2.1 2.1 4.3-4.3"/></svg></span><div class="who"><small class="brand" id="brand" hidden></small><span id="uname"></span></div></div>
+  <div class="theme-wrap"><span class="privacy-mark"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.3c0 4.3 2.8 7.6 7.5 9.7 4.7-2.1 7.5-5.4 7.5-9.7V6L12 3Z"/><path d="m8.9 12 2.1 2.1 4.3-4.3"/></svg>لینک خصوصی اشتراک</span><button class="ic" id="theme" aria-label="تغییر تم"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></svg></button></div>
 </header>
+<nav class="dashboard-nav" aria-label="بخش‌های اشتراک">
+  <button type="button" data-dash="overview" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>نمای کلی</span></button>
+  <button type="button" data-dash="dns" hidden><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.9" ry="8.5"/><path d="M4 12h16"/></svg><span>Smart DNS</span></button>
+  <button type="button" data-dash="vpn"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.3c0 4.3 2.8 7.6 7.5 9.7 4.7-2.1 7.5-5.4 7.5-9.7V6L12 3Z"/><path d="m8.9 12 2.1 2.1 4.3-4.3"/></svg><span>اتصال VPN</span></button>
+  <button type="button" data-dash="apps" hidden><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11m-4-4 4 4 4-4M4.5 15v4a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/></svg><span>برنامه‌ها</span></button>
+</nav>
 <div id="notes"></div>
+<div id="dashboard-intro"><h1 id="dashboard-title">نمای کلی اشتراک</h1><p id="dashboard-desc">حجم، اعتبار و دسترسی‌های اشتراک را اینجا مدیریت کن.</p></div>
 
+<div class="dashboard-columns">
 <div class="left">
 <section class="panel">
-  <span class="pill" id="pill"><span class="dot"></span><span id="ustate"></span></span>
-  <div class="lbl">مصرف‌شده تا امروز</div>
-  <div class="big" id="used"></div>
+  <div class="hero-head"><span class="pill" id="pill"><span class="dot"></span><span id="ustate"></span></span><span class="hero-kicker">SUBSCRIPTION</span></div>
+  <div class="hero-reading">
+    <div><div class="lbl" id="usage-label">مصرف کل اشتراک</div><div class="big" id="used"></div><p class="hero-subline"><b id="days-summary"></b></p></div>
+    <div class="hero-gauge" id="data-gauge" aria-label="درصد حجم باقی‌مانده"><div class="dial-core"><b id="data-percent">—</b><small>باقی‌مانده</small></div></div>
+  </div>
   <div class="ins" id="ins"></div>
   <div class="mt" id="mt"></div>
   <div id="chartbox">
@@ -289,14 +396,16 @@ html:root[data-style="cyberpunk"]{--rc:8px;--bg:#06060d;--ink:#e6fbff;--mute:#7f
 </section>
 </div>
 <div class="right">
-<section class="go">
-  <h2>اتصال با یک لمس</h2>
+<section class="go" id="quick-vpn">
+  <div class="section-row"><h2>اتصال سریع VPN</h2><span class="eyebrow">VPN / CLIENT</span></div>
   <p id="gop"></p>
   <div class="ap ma rec" id="mainapp" hidden><span class="mt" id="matitle"></span><div class="at"><b id="man"></b><span class="badge" id="mabadge" hidden></span></div><p id="mad"></p><div class="ab" id="mab"></div></div>
   <a class="cta" id="cta" href="#"></a>
   <ol class="steps"><li>نصب برنامه</li><li>زدن دکمه بالا</li><li>اتصال</li></ol>
   <div class="sub"><code id="sublink"></code><button class="sm k" id="copysub">کپی</button><button class="sm" id="subqr" hidden>QR</button></div>
 </section>
+
+<button type="button" id="dns-overview-link" data-dash="dns" hidden><span>مدیریت Smart DNS<small>ثبت آی‌پی، مدت دسترسی و آدرس‌های اتصال</small></span><b aria-hidden="true">←</b></button>
 
 <section class="sec" id="pnsec" hidden>
   <h3>لینک ساب هر پنل</h3>
@@ -314,10 +423,12 @@ html:root[data-style="cyberpunk"]{--rc:8px;--bg:#06060d;--ink:#e6fbff;--mute:#7f
 </section>
 
 <section class="sec" id="dnssec" hidden>
-  <h3>DNS</h3>
-  <div class="vpn" id="dnsl"></div>
-  <p class="vh" id="dnscurrent" hidden aria-live="polite">آی‌پی فعلی اینترنت: <bdi id="dnscurrentvalue"></bdi></p>
-  <p class="vh" id="dnsip"></p>
+  <div class="section-row"><h3>مدیریت Smart DNS</h3><span class="eyebrow">DNS / ACCESS</span></div>
+  <p id="dns-note">از همان اینترنتی که می‌خواهی DNS بگیرد وارد شو. برای ثبت مطمئن آی‌پی، VPN را خاموش کن.</p>
+  <div class="ip-summary">
+    <p class="vh" id="dnscurrent" hidden aria-live="polite">آی‌پی فعلی اینترنت <bdi id="dnscurrentvalue"></bdi></p>
+    <p class="vh" id="dnsip" aria-live="polite"></p>
+  </div>
   <p class="vh" id="dnsfeedback" hidden role="status"></p>
   <div id="dnslease" class="vh" hidden>
     <label for="dnsduration">مدت مجوز آی‌پی</label>
@@ -334,6 +445,7 @@ html:root[data-style="cyberpunk"]{--rc:8px;--bg:#06060d;--ink:#e6fbff;--mute:#7f
     </span>
   </div>
   <p class="vh"><a class="sm k" id="dnslogin" href="#">ورود به پنل (ثبت آی‌پی، مصرف، تیکت)</a></p>
+  <div class="vpn" id="dnsl"></div>
 </section>
 
 <section class="sec" id="wgsec" hidden>
@@ -358,6 +470,7 @@ html:root[data-style="cyberpunk"]{--rc:8px;--bg:#06060d;--ink:#e6fbff;--mute:#7f
 </section>
 
 <footer id="foot" hidden><p id="ftext" hidden></p><a href="#" id="support" rel="noopener" hidden>پشتیبانی</a></footer>
+</div>
 </div>
 </main>
 <div class="dock" id="dock"><a class="cta" id="cta2" href="#"></a></div>
@@ -385,8 +498,10 @@ const root=document.documentElement;
 function applyVisualStyle(cfg){
   cfg=cfg||{};
   const safeColor=(v,d)=>/^#[0-9a-fA-F]{6}$/.test(String(v||''))?v:d;
-  root.style.setProperty('--accent',safeColor(cfg.accent||D.accent,'#6366F1'));
-  root.style.setProperty('--accent2',safeColor(cfg.secondary||D.secondary,'#06B6D4'));
+  const accent=safeColor(cfg.accent||D.accent,'#2DD4BF');
+  const secondary=safeColor(cfg.secondary||D.secondary,'#84AAFF');
+  root.style.setProperty('--accent',accent.toLowerCase()==='#6366f1'?'#2DD4BF':accent);
+  root.style.setProperty('--accent2',secondary.toLowerCase()==='#06b6d4'?'#84AAFF':secondary);
   root.dataset.style=cfg.style||D.style||'minimal';
   root.dataset.cards=cfg.cardStyle||D.cardStyle||'rounded';
   root.dataset.density=cfg.density||D.density||'comfortable';
@@ -402,7 +517,12 @@ $('#theme').onclick=()=>{
 /* بالای صفحه */
 $('#uname').textContent=D.user||D.brand;
 if(D.brand&&D.user){$('#brand').textContent=D.brand;$('#brand').hidden=false}
-if(D.logo){$('#logo').src=D.logo;$('#logo').hidden=false;$('#logo').onerror=function(){this.hidden=true}}
+if(D.logo){
+  $('#logo').hidden=true;
+  $('#logo').onload=()=>{$('#logo').hidden=false;$('#brandmark').hidden=true;};
+  $('#logo').onerror=()=>{$('#logo').hidden=true;$('#brandmark').hidden=false;};
+  $('#logo').src=D.logo;
+}
 const ST={active:'فعال',expired:'منقضی شده',limited:'حجم تمام شده',disabled:'غیرفعال'};
 $('#ustate').textContent=ST[D.state]||'فعال';
 $('#pill').classList.add(D.state==='active'?'live':'bad');
@@ -433,6 +553,17 @@ const tiles=[['حجم سرویس',D.total?fa(D.total)+' GB':'نامحدود'],
  ['باقی‌مانده',balance],
  ['انقضا',D.expire?dfmt.format(new Date(D.expire*1000)):'بدون محدودیت'],
  ['تاریخ ساخت',D.created?dfmt.format(new Date(D.created*1000)):'—']];
+$('#usage-label').textContent=Q?'مصرف ثبت‌شدهٔ مشترک':'مصرف کل اشتراک';
+$('#days-summary').textContent=D.expire
+  ?(D.expire*1000>Date.now()?fa(Math.ceil((D.expire*1000-Date.now())/86400000),0)+' روز تا پایان اعتبار':'اعتبار به پایان رسیده')
+  :'بدون تاریخ پایان';
+if(usageKnown&&D.total>0&&left!=null&&Number.isFinite(left)){
+  const percent=Math.round(Math.min(100,Math.max(0,left/D.total*100)));
+  $('#data-gauge').style.setProperty('--share',percent+'%');
+  $('#data-percent').textContent=fa(percent,0)+'٪';
+}else if(usageKnown&&left==null&&(!Q||Q.balanceState==='confirmed')){
+  $('#data-percent').textContent='∞';
+}
 $('#info').innerHTML=tiles.map(r=>`<div><small>${r[0]}</small><b>${r[1]}</b></div>`).join('');
 
 if(Q){
@@ -711,6 +842,38 @@ if(D.footer){$('#ftext').textContent=D.footer;$('#ftext').hidden=false}
 if(D.support){$('#support').href=D.support;$('#support').hidden=false}
 if(D.footer||D.support)$('#foot').hidden=false;
 
+/* Dashboard sections, sharing the original working controls and account state. */
+const dash=$('#sub-dashboard');
+const dashboardTabs={
+  overview:['نمای کلی اشتراک','حجم، اعتبار و دسترسی‌های اشتراک را اینجا مدیریت کن.'],
+  dns:['Smart DNS','آی‌پی اینترنت فعلی را ببین و دسترسی همان اتصال را مدیریت کن.'],
+  vpn:['اتصال VPN','لینک اشتراک یا کانفیگ را بردار و در برنامه‌ات باز کن.'],
+  apps:['برنامه‌ها و راهنما','برنامهٔ متناسب با دستگاهت را پیدا کن یا راهنمای اتصال را ببین.']
+};
+const nav=Array.from(document.querySelectorAll('.dashboard-nav [data-dash]'));
+const showDashboard=key=>{
+  if(!Object.hasOwn(dashboardTabs,key)||!nav.some(b=>b.dataset.dash===key&&!b.hidden))key='overview';
+  dash.dataset.view=key;
+  $('#dashboard-title').textContent=dashboardTabs[key][0];
+  $('#dashboard-desc').textContent=dashboardTabs[key][1];
+  nav.forEach(b=>{if(b.dataset.dash===key)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+};
+const syncDashboard=()=>{
+  const hasDNS=!$('#dnssec').hidden;
+  document.querySelector('.dashboard-nav [data-dash="dns"]').hidden=!hasDNS;
+  $('#dns-overview-link').hidden=!hasDNS;
+  const hasVPN=!hasDNS||D.configs.length>0||!$('#pnsec').hidden||!$('#ovsec').hidden||!$('#wgsec').hidden||!$('#vpnsec').hidden;
+  document.querySelector('.dashboard-nav [data-dash="vpn"]').hidden=!hasVPN;
+  $('#quick-vpn').hidden=!hasVPN;
+  document.querySelector('.dashboard-nav [data-dash="apps"]').hidden=$('#appsec').hidden&&$('#faqsec').hidden;
+  showDashboard(dash.dataset.view);
+};
+dash.addEventListener('click',e=>{
+  const control=e.target.closest('button[data-dash]');if(!control)return;
+  showDashboard(control.dataset.dash);window.scrollTo({top:0,behavior:'instant'});
+});
+syncDashboard();
+
 /* دکمه شناور اتصال وقتی دکمه اصلی از صفحه رد شد */
 $('#cta2').textContent=$('#cta').textContent;$('#cta2').href=$('#cta').href;
 if(!first){$('#cta2').onclick=$('#cta').onclick}
@@ -749,6 +912,7 @@ if(previewMode){
     const footer=b.footer||'';
     $('#ftext').hidden=!footer; $('#ftext').textContent=footer;
     $('#foot').hidden=!(support||footer);
+    syncDashboard();
   };
   window.addEventListener('message',ev=>{if(!ev.data||ev.data.type!=='shopvpn-sub-page-preview')return;applyPreview(ev.data.payload||{})});
   applyPreview({brand:D.brand,logo:D.logo,notice:D.notice,support:D.support,footer:D.footer,theme:D.theme,show:D.show,style:D.style,accent:D.accent,secondary:D.secondary,cardStyle:D.cardStyle,density:D.density});
