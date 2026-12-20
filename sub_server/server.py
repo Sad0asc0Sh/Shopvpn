@@ -25,6 +25,7 @@ import json
 import logging
 import os
 import secrets
+import sqlite3
 import time
 from collections import deque
 from contextlib import asynccontextmanager
@@ -38,6 +39,7 @@ from starlette.routing import Route
 
 import dedicated_sub as ds
 import panel_resync
+import dns_ip_lease
 from panel_providers import get_provider
 from panel_providers.base import build_connector
 from config import DB_PATH, OWNER_ID
@@ -484,6 +486,14 @@ async def _dns_bundle(cc, ttl: float = _WUI_TTL) -> Optional[dict]:
         return hit[1]
     try:
         bundle = dict(await get_provider(server).get_dns_bundle(username), live=True)
+        lease_path = os.getenv("DNSUI_EDGE_LEASE_DB")
+        if lease_path and server["panel_type"] == "dnsui":
+            bundle["lease_mode"] = True
+            ips = bundle.get("ips") or []
+            if len(ips) == 1:
+                bundle["ip_valid_until"] = await asyncio.to_thread(
+                    dns_ip_lease.registered, lease_path, server["id"], "shopvpn:" + username, ips[0])
+
     except Exception as exc:
         log.warning("dns bundle failed cc=%s: %s", cid, type(exc).__name__)
         if hit and now - hit[0] < STALE_MAX_AGE:
@@ -918,14 +928,56 @@ async def dns_bind_ip_endpoint(request: Request) -> Response:
     server, username, _ = await _dns_target(cc)
     if server is None or server["panel_type"] != "dnsui":
         return _not_found()
+    lease_path = os.getenv("DNSUI_EDGE_LEASE_DB")
+    until = None
     try:
-        await get_provider(server).bind_ip(username, ip)
+        provider = get_provider(server)
+        if not lease_path:
+            await provider.bind_ip(username, ip)
+        else:
+            raw = bytearray()
+            async for chunk in request.stream():
+                if len(raw) + len(chunk) > 512:
+                    return JSONResponse({"error": "درخواست نامعتبر است."}, 413, headers=headers)
+                raw.extend(chunk)
+            data = json.loads(raw) if raw else {}
+            if not isinstance(data, dict) or set(data) - {"duration"}:
+                raise ValueError("invalid duration request")
+            vpn_exits = {public_address(value) for value in os.getenv("DNSUI_VPN_EXIT_IPS", "").split()}
+            if ip in vpn_exits:
+                return JSONResponse({"error": "اول VPN را خاموش کن و از همین اینترنت آی‌پی را ثبت کن."},
+                                    409, headers=headers)
+            plan_end = ds.parse_dt(ds._row(cc, "expires_at"))
+            if not ds._row(cc, "enabled", 1):
+                return _not_found()
+            try:
+                until = dns_ip_lease.deadline(data.get("duration", 24), plan_end, int(time.time()))
+            except ValueError:
+                return JSONResponse({"error": "مدت ثبت یا اعتبار پلن را بررسی کنید."}, 400, headers=headers)
+            dns_name = "shopvpn:" + username
+            async with dns_ip_lease.serialized(lease_path, server["id"], cc["id"]):
+                if until <= int(time.time()):
+                    return JSONResponse({"error": "اعتبار پلن به پایان رسیده است."}, 409, headers=headers)
+                row = await provider.bind_ip(username, ip)
+                if (not isinstance(row, dict) or row.get("name") != dns_name or row.get("ips") != [ip]
+                        or type(row.get("id")) is not int or row["id"] < 1 or row.get("blocked") is not False
+                        or row.get("enabled") is not True):
+                    raise PanelError("invalid DNS-UI IP binding confirmation")
+                await asyncio.to_thread(dns_ip_lease.replace, lease_path, server["id"], dns_name,
+                                        row["id"], ip, until)
+    except dns_ip_lease.LeaseBusy:
+        return JSONResponse({"error": "ثبت دیگری در جریان است؛ دوباره امتحان کنید."}, 409, headers=headers)
+    except (ValueError, UnicodeError):
+        return JSONResponse({"error": "مدت ثبت نامعتبر است."}, 400, headers=headers)
+    except (OSError, sqlite3.Error):
+        log.warning("DNS IP lease storage unavailable")
+        return JSONResponse({"error": "ذخیرهٔ مجوز آی‌پی ممکن نشد."}, 503, headers=headers)
     except DNSUIConflict:
         return JSONResponse({"error": "این IP قبلاً برای سرویس دیگری ثبت شده است."}, 409, headers=headers)
     except PanelError:
         return JSONResponse({"error": "ثبت IP ممکن نشد؛ وضعیت یا اعتبار سرویس را بررسی کنید."}, 502, headers=headers)
     _dns_cache.pop((int(cc["id"]), int(server["id"]), str(username)), None)
-    return JSONResponse({"ip": ip}, headers=headers)
+    return JSONResponse({"ip": ip, "ip_valid_until": until}, headers=headers)
 
 
 async def dns_login_endpoint(request: Request) -> Response:

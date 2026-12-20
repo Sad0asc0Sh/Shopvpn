@@ -1471,7 +1471,8 @@ def dns_for_page(dns: Optional[dict]) -> Optional[dict]:
         servers.append({"n": int(e.get("n") or len(servers) + 1), "ip": ip, "note": str(e.get("note") or ""),
                         "dot": str(e.get("dot") or ""), "doh": str(e.get("doh") or "")})
     return {"servers": servers, "ips": [str(x) for x in (dns.get("ips") or [])][:10],
-            "maxIps": int(dns.get("max_ips") or 0), "registerIp": bool(dns.get("register_ip"))}
+            "maxIps": int(dns.get("max_ips") or 0), "registerIp": bool(dns.get("register_ip")),
+            "leaseMode": bool(dns.get("lease_mode")), "ipValidUntil": dns.get("ip_valid_until")}
 
 
 def vpn_secret(entries: Optional[List[dict]], index: int, what: str) -> Optional[str]:

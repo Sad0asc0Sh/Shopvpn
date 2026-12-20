@@ -317,6 +317,20 @@ html:root[data-style="cyberpunk"]{--rc:8px;--bg:#06060d;--ink:#e6fbff;--mute:#7f
   <h3>DNS</h3>
   <div class="vpn" id="dnsl"></div>
   <p class="vh" id="dnsip"></p>
+  <div id="dnslease" class="vh" hidden>
+    <label for="dnsduration">مدت مجوز آی‌پی</label>
+    <select id="dnsduration">
+      <option value="24" selected>۲۴ ساعت (پیش‌فرض)</option>
+      <option value="plan">تا پایان پلن</option>
+      <option value="custom">مدت دلخواه</option>
+    </select>
+    <span id="dnsdurationcustom" hidden>
+      <label for="dnsamount">مدت</label>
+      <input id="dnsamount" type="number" min="1" max="8760" step="1" value="1">
+      <label for="dnsunit">واحد</label>
+      <select id="dnsunit"><option value="1">ساعت</option><option value="24">روز</option><option value="168">هفته</option></select>
+    </span>
+  </div>
   <p class="vh"><a class="sm k" id="dnslogin" href="#">ورود به پنل (ثبت آی‌پی، مصرف، تیکت)</a></p>
 </section>
 
@@ -557,14 +571,39 @@ if(D.show.dns&&D.dns){
   if(D.dns.registerIp){
     dnsButton.href='#dnssec';
     dnsButton.textContent='ثبت IP همین اینترنت';
+    const setIPStatus=(ip,until)=>{
+      if(!until || until*1000<=Date.now()){
+        $('#dnsip').textContent='مجوز آی‌پی فعال نیست؛ دوباره ثبت کن.';
+        return;
+      }
+      $('#dnsip').textContent='آی‌پی ثبت‌شده: '+ip+'، معتبر تا '+new Intl.DateTimeFormat('fa-IR',{
+        dateStyle:'medium',timeStyle:'short'}).format(new Date(until*1000));
+    };
+    if(D.dns.leaseMode){
+      $('#dnslease').hidden=false;
+      $('#dnsduration').onchange=()=>{$('#dnsdurationcustom').hidden=$('#dnsduration').value!=='custom';};
+      setIPStatus(D.dns.ips[0],D.dns.ipValidUntil);
+    }
     dnsButton.onclick=async e=>{
       e.preventDefault();
       if(dnsButton.dataset.busy)return;
       dnsButton.dataset.busy='1';
       try{
-        const r=await fetch(D.sub+'/dns/bind-ip',{method:'POST',headers:{'X-Sub-Reveal':'1'}});
+        const request={method:'POST',headers:{'X-Sub-Reveal':'1'}};
+        if(D.dns.leaseMode){
+          const pick=$('#dnsduration').value;
+          const duration=pick==='plan'?'plan':pick==='custom'?Number($('#dnsamount').value)*Number($('#dnsunit').value):Number(pick);
+          if(duration!=='plan'&&(!Number.isInteger(duration)||duration<1||duration>8760)){
+            $('#dnsip').textContent='مدت مجوز را بین ۱ تا ۸۷۶۰ ساعت انتخاب کن.';
+            return;
+          }
+          request.headers['Content-Type']='application/json';
+          request.body=JSON.stringify({duration});
+        }
+        const r=await fetch(D.sub+'/dns/bind-ip',request);
         const data=await r.json();
-        $('#dnsip').textContent=r.ok?'آی‌پی ثبت‌شده: '+data.ip:(data.error||'ثبت IP ممکن نشد.');
+        if(r.ok&&D.dns.leaseMode){setIPStatus(data.ip,data.ip_valid_until);}
+        else{$('#dnsip').textContent=r.ok?'آی‌پی ثبت‌شده: '+data.ip:(data.error||'ثبت IP ممکن نشد.');}
       }catch(_){$('#dnsip').textContent='ثبت IP ممکن نشد.';}
       finally{delete dnsButton.dataset.busy;}
     };
